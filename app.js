@@ -1,5 +1,6 @@
 const { PDFDocument, rgb } = PDFLib;
 const MM = 72 / 25.4;
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
 const $ = id => document.getElementById(id);
 const val = name => document.querySelector(`input[name=${name}]:checked`).value;
 
@@ -16,9 +17,11 @@ async function addFiles(files) {
   showError(list.length === 0 && files.length ? 'Solo se pueden subir archivos PDF.' : '');
   for (const f of list) {
     try {
-      const doc = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true });
+      const buf = await f.arrayBuffer();
+      const doc = await PDFDocument.load(buf, { ignoreEncryption: true });
+      const src = { pdf: pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise };
       for (let i = 0; i < doc.getPageCount(); i++) {
-        pages.push({ name: f.name, doc, idx: i, multi: doc.getPageCount() > 1 });
+        pages.push({ name: f.name, doc, src, idx: i, multi: doc.getPageCount() > 1 });
       }
     } catch (e) {
       errors.push(f.name);
@@ -26,6 +29,25 @@ async function addFiles(files) {
   }
   if (errors.length) showError('No se pudo leer: ' + errors.join(', ') + '. Comprueba que no estén protegidos o dañados.');
   render();
+}
+
+let thumbQueue = Promise.resolve();
+function queueThumb(p, img) {
+  thumbQueue = thumbQueue.then(async () => {
+    if (!p.thumb) {
+      try {
+        const pg = await (await p.src.pdf).getPage(p.idx + 1);
+        const base = pg.getViewport({ scale: 1 });
+        const vp = pg.getViewport({ scale: 240 / base.width });
+        const c = document.createElement('canvas');
+        c.width = vp.width; c.height = vp.height;
+        await pg.render({ canvasContext: c.getContext('2d'), viewport: vp, background: 'rgb(255,255,255)' }).promise;
+        p.thumb = c.toDataURL('image/jpeg', .8);
+        img.width = vp.width / 2; img.height = vp.height / 2;
+      } catch (e) { console.warn('Miniatura no disponible', e); return; }
+    }
+    if (img.isConnected) img.src = p.thumb;
+  });
 }
 
 function showError(msg) {
@@ -50,13 +72,15 @@ function render(opts = {}) {
     const li = document.createElement('li');
     li.draggable = true;
     const detail = p.multi ? ` (pág. ${p.idx + 1})` : '';
-    li.innerHTML = `<span class="pn">Página ${i + 1}</span><span class="pf" title="${p.name}${detail}"></span>
+    li.innerHTML = `<img class="thumb" alt="" width="120" height="160"><span class="pn">Página ${i + 1}</span><span class="pf" title="${p.name}${detail}"></span>
       <div class="acts">
         <button type="button" data-a="prev" aria-label="Mover la página ${i + 1} antes">←</button>
         <button type="button" data-a="next" aria-label="Mover la página ${i + 1} después">→</button>
         <button type="button" data-a="del" aria-label="Quitar la página ${i + 1}">✕</button>
       </div>`;
     li.querySelector('.pf').textContent = p.name + detail;
+    const img = li.querySelector('.thumb');
+    if (p.thumb) img.src = p.thumb; else queueThumb(p, img);
     const [prev, next, del] = li.querySelectorAll('button');
     prev.disabled = i === 0;
     next.disabled = i === pages.length - 1;
@@ -134,12 +158,18 @@ function updateTips() {
   $('tips').innerHTML = html;
 }
 
+function sheetLabel(k, mode) {
+  if (mode === 'single') return 'Hoja ' + (k + 1);
+  return mode === 'booklet' ? (k % 2 ? 'Reverso' : 'Frente') + ' ' + (Math.floor(k / 2) + 1) : 'Cara ' + (k + 1);
+}
+
 function updatePlan() {
   updateTips();
   if (!pages.length) return;
   const sheets = buildSheets();
   const lab = i => i === null ? 'en blanco' : 'pág. ' + (i + 1);
   const mode = val('mode');
+  clearPreview();
   $('more').hidden = mode === 'single';
   $('cover-row').hidden = mode !== 'spreads';
   const blanks = sheets.flat().filter(x => x === null).length;
@@ -152,16 +182,14 @@ function updatePlan() {
     summary = `Se generará un PDF de ${sheets.length} caras (${hojas} ${hojas === 1 ? 'hoja' : 'hojas'} a doble cara)` +
       (blanks ? `, con ${blanks} ${blanks === 1 ? 'página en blanco añadida' : 'páginas en blanco añadidas'}` : '') +
       '. Al imprimir, elige doble cara y voltear por el borde corto.';
-    rows = sheets.map((s, k) => `${mode === 'booklet' ? (k % 2 ? 'Reverso' : 'Frente') + ' ' + (Math.floor(k / 2) + 1) : 'Cara ' + (k + 1)}: ${lab(s[0])} y ${lab(s[1])}`);
+    rows = sheets.map((s, k) => `${sheetLabel(k, mode)}: ${lab(s[0])} y ${lab(s[1])}`);
   }
   $('summary').textContent = summary;
   $('plan').innerHTML = rows.join('<br>');
 }
 
-async function generate() {
-  const btn = $('go'), st = $('status');
-  btn.disabled = true; st.className = ''; st.textContent = 'Preparando tu PDF…';
-  try {
+async function buildPdfBytes() {
+  {
     const sheets = buildSheets();
     const out = await PDFDocument.create();
     const first = pages[0].doc.getPage(pages[0].idx).getSize();
@@ -196,7 +224,15 @@ async function generate() {
         pg.drawLine({ start: { x: cx, y: h }, end: { x: cx, y: h - 8 }, thickness: .5, color: rgb(0, 0, 0) });
       }
     }
-    const bytes = await out.save();
+    return await out.save();
+  }
+}
+
+async function generate() {
+  const btn = $('go'), st = $('status');
+  btn.disabled = true; st.className = ''; st.textContent = 'Preparando tu PDF…';
+  try {
+    const bytes = await buildPdfBytes();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     a.download = 'compaginado.pdf';
@@ -211,6 +247,44 @@ async function generate() {
   }
 }
 
+function clearPreview() {
+  const pv = $('preview');
+  if (pv) { pv.innerHTML = ''; pv.hidden = true; }
+}
+
+async function showPreview() {
+  const btn = $('previewBtn'), pv = $('preview'), st = $('status');
+  btn.disabled = true; st.className = ''; st.textContent = 'Preparando la vista previa…';
+  try {
+    const mode = val('mode');
+    const bytes = await buildPdfBytes();
+    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(bytes) }).promise;
+    pv.innerHTML = ''; pv.hidden = false;
+    for (let k = 1; k <= pdf.numPages; k++) {
+      const pg = await pdf.getPage(k);
+      const base = pg.getViewport({ scale: 1 });
+      const vp = pg.getViewport({ scale: Math.min(760, base.width * 2) / base.width });
+      const fig = document.createElement('figure');
+      const c = document.createElement('canvas');
+      c.width = vp.width; c.height = vp.height;
+      c.setAttribute('role', 'img');
+      c.setAttribute('aria-label', sheetLabel(k - 1, mode));
+      fig.appendChild(c);
+      const cap = document.createElement('figcaption');
+      cap.textContent = sheetLabel(k - 1, mode);
+      fig.appendChild(cap);
+      pv.appendChild(fig);
+      await pg.render({ canvasContext: c.getContext('2d'), viewport: vp, background: 'rgb(255,255,255)' }).promise;
+    }
+    st.textContent = '';
+  } catch (e) {
+    console.error(e);
+    st.textContent = 'No se pudo crear la vista previa. ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 $('file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
 const drop = $('drop');
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
@@ -220,6 +294,7 @@ $('sort').onclick = () => { pages.sort((a, b) => collator.compare(a.name, b.name
 $('clear').onclick = () => { pages = []; showError(''); $('status').textContent = ''; render(); $('file').focus(); };
 document.querySelectorAll('#opts input, #opts select').forEach(el => el.addEventListener('change', updatePlan));
 $('go').onclick = generate;
+$('previewBtn').onclick = showPreview;
 $('tipsBtn').onclick = () => {
   const open = $('tips').hidden;
   $('tips').hidden = !open;
