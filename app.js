@@ -4,7 +4,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
 const $ = id => document.getElementById(id);
 const val = name => document.querySelector(`input[name=${name}]:checked`).value;
 
-// pages: { name, doc (PDFDocument), idx }
+// pages: { name, doc (PDFDocument), idx } o { blank: true } para las insertadas a mano
 let pages = [];
 let dragFrom = null;
 
@@ -62,6 +62,33 @@ function move(from, to) {
   render({ focus: to });
 }
 
+// Tamaño de referencia para una hoja en blanco: la página real anterior, o la siguiente (A4 si no hay ninguna)
+function sizeNear(i) {
+  const p = pages.slice(0, i + 1).reverse().find(x => !x.blank) || pages.find(x => !x.blank);
+  return p ? p.doc.getPage(p.idx).getSize() : { width: 595.28, height: 841.89 };
+}
+
+function insertBlanks(at, count) {
+  pages.splice(at, 0, ...Array.from({ length: count }, () => ({ blank: true })));
+}
+
+// Opciones de "Dónde": la posición k inserta después de la página k (0 = al principio)
+function fillBlankPos() {
+  const sel = $('blankPos');
+  const atEnd = sel.selectedIndex === sel.options.length - 1;
+  const old = sel.selectedIndex;
+  sel.replaceChildren(new Option('Al principio', 0),
+    ...pages.map((_, i) => new Option(i === pages.length - 1 ? 'Al final' : `Después de la página ${i + 1}`, i + 1)));
+  sel.selectedIndex = atEnd ? pages.length : Math.min(old, pages.length);
+}
+
+// Ordena los archivos por nombre; las páginas en blanco se quedan en su posición
+function sortByName() {
+  const real = pages.filter(p => !p.blank).sort((a, b) => collator.compare(a.name, b.name) || a.idx - b.idx);
+  pages = pages.map(p => p.blank ? p : real.shift());
+  render();
+}
+
 function render(opts = {}) {
   const has = pages.length > 0;
   $('pages-sec').hidden = $('opts').hidden = $('go-sec').hidden = !has;
@@ -71,17 +98,24 @@ function render(opts = {}) {
   pages.forEach((p, i) => {
     const li = document.createElement('li');
     li.draggable = true;
-    const detail = p.multi ? ` (pág. ${p.idx + 1})` : '';
-    li.innerHTML = `<img class="thumb" alt="" width="120" height="160"><span class="pn">Página ${i + 1}</span><span class="pf" title="${p.name}${detail}"></span>
+    const label = p.blank ? 'En blanco' : p.name + (p.multi ? ` (pág. ${p.idx + 1})` : '');
+    const thumb = p.blank ? '<div class="thumb blank" aria-hidden="true"></div>' : '<img class="thumb" alt="" width="120" height="160">';
+    li.innerHTML = `${thumb}<span class="pn">Página ${i + 1}</span><span class="pf"></span>
       <div class="acts">
         <button type="button" data-a="prev" aria-label="Mover la página ${i + 1} antes">←</button>
         <button type="button" data-a="next" aria-label="Mover la página ${i + 1} después">→</button>
         <button type="button" data-a="del" aria-label="Quitar la página ${i + 1}">✕</button>
-      </div>`;
-    li.querySelector('.pf').textContent = p.name + detail;
+      </div>
+      <button type="button" class="add-blank" aria-label="Insertar una página en blanco después de la página ${i + 1}">+ Blanca después</button>`;
+    const pf = li.querySelector('.pf');
+    pf.textContent = pf.title = label;
     const img = li.querySelector('.thumb');
-    if (p.thumb) img.src = p.thumb; else queueThumb(p, img);
-    const [prev, next, del] = li.querySelectorAll('button');
+    if (p.blank) {
+      const size = sizeNear(i);
+      img.style.aspectRatio = `${size.width} / ${size.height}`;
+    } else if (p.thumb) img.src = p.thumb; else queueThumb(p, img);
+    const [prev, next, del, add] = li.querySelectorAll('button');
+    add.onclick = () => { insertBlanks(i + 1, 1); render({ focus: i + 1 }); };
     prev.disabled = i === 0;
     next.disabled = i === pages.length - 1;
     prev.onclick = () => move(i, i - 1);
@@ -94,6 +128,7 @@ function render(opts = {}) {
     li.ondrop = e => { e.preventDefault(); if (dragFrom !== null && dragFrom !== i) move(dragFrom, i); };
     ol.appendChild(li);
   });
+  fillBlankPos();
   if (opts.focus !== undefined && opts.focus >= 0) {
     // mantener el foco en el botón que acaba de usarse (o en el vecino si se quitó)
     const li = ol.children[opts.focus];
@@ -142,7 +177,8 @@ function updateTips() {
       html = `<p class="warn">Con ${n} páginas sobran huecos: un cuadernillo necesita un múltiplo de 4.</p><ul>
         <li>Añade ${plural(up - n, 'página', 'páginas')} hasta llegar a <strong>${up}</strong>.</li>
         ${down >= 4 ? `<li>O quita ${plural(n - down, 'página', 'páginas')} para quedarte en <strong>${down}</strong>.</li>` : ''}
-        <li>Si no cambias nada, se añadirán ${plural(up - n, 'página en blanco', 'páginas en blanco')} al final, y la contraportada quedará en el interior.</li></ul>`;
+        <li>Si no cambias nada, ${up - n === 1 ? 'se añadirá' : 'se añadirán'} ${plural(up - n, 'página en blanco', 'páginas en blanco')} al final, y la contraportada quedará en el interior.</li>
+        <li>Para elegir dónde van las páginas en blanco, usa «Insertar páginas en blanco».</li></ul>`;
     }
     html += `<p style="margin-top:12px">Cada hoja impresa a doble cara aporta 4 páginas. Números que encajan:</p><div class="chips">${chips}</div>
       <p style="margin-top:10px" class="hint">Pasadas unas 60–80 páginas, el cuadernillo se abulta al doblarse. Conviene dividirlo en varios.</p>`;
@@ -167,7 +203,7 @@ function updatePlan() {
   updateTips();
   if (!pages.length) return;
   const sheets = buildSheets();
-  const lab = i => i === null ? 'en blanco' : 'pág. ' + (i + 1);
+  const lab = i => i === null ? 'en blanco' : 'pág. ' + (i + 1) + (pages[i].blank ? ' (en blanco)' : '');
   const mode = val('mode');
   clearPreview();
   $('more').hidden = mode === 'single';
@@ -180,7 +216,7 @@ function updatePlan() {
   } else {
     const hojas = Math.ceil(sheets.length / 2);
     summary = `Se generará un PDF de ${sheets.length} caras (${hojas} ${hojas === 1 ? 'hoja' : 'hojas'} a doble cara)` +
-      (blanks ? `, con ${blanks} ${blanks === 1 ? 'página en blanco añadida' : 'páginas en blanco añadidas'}` : '') +
+      (blanks ? `, con ${blanks} ${blanks === 1 ? 'página en blanco añadida automáticamente' : 'páginas en blanco añadidas automáticamente'}` : '') +
       '. Al imprimir, elige doble cara y voltear por el borde corto.';
     rows = sheets.map((s, k) => `${sheetLabel(k, mode)}: ${lab(s[0])} y ${lab(s[1])}`);
   }
@@ -192,14 +228,18 @@ async function buildPdfBytes() {
   {
     const sheets = buildSheets();
     const out = await PDFDocument.create();
-    const first = pages[0].doc.getPage(pages[0].idx).getSize();
+    const first = sizeNear(0);
     const w = first.width, h = first.height;
     const gap = (parseFloat($('gap').value) || 0) * MM;
     const marks = $('marks').checked;
     const mode = val('mode');
 
     // Incrustar cada página una sola vez
-    const embedded = await Promise.all(pages.map(p => out.embedPage(p.doc.getPage(p.idx))));
+    // (las páginas sin contenido quedan en null: pdf-lib no puede incrustarlas)
+    const embedded = await Promise.all(pages.map(p => {
+      const src = p.blank ? null : p.doc.getPage(p.idx);
+      return src && src.node.Contents() ? out.embedPage(src) : null;
+    }));
 
     const place = (page, ep, x, cellW, cellH) => {
       if (!ep) return;
@@ -211,8 +251,10 @@ async function buildPdfBytes() {
     for (const s of sheets) {
       if (mode === 'single') {
         const ep = embedded[s[0]];
-        const pg = out.addPage([ep.width, ep.height]);
-        pg.drawPage(ep);
+        const p = pages[s[0]];
+        const size = ep || (p.blank ? sizeNear(s[0]) : p.doc.getPage(p.idx).getSize());
+        const pg = out.addPage([size.width, size.height]);
+        if (ep) pg.drawPage(ep);
         continue;
       }
       const pg = out.addPage([w * 2 + gap, h]);
@@ -290,8 +332,20 @@ const drop = $('drop');
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
-$('sort').onclick = () => { pages.sort((a, b) => collator.compare(a.name, b.name) || a.idx - b.idx); render(); };
-$('clear').onclick = () => { pages = []; showError(''); $('status').textContent = ''; render(); $('file').focus(); };
+$('sort').onclick = sortByName;
+$('blankForm').onsubmit = e => {
+  e.preventDefault();
+  const input = $('blankCount');
+  const count = Math.min(500, Math.max(1, Math.floor(Number(input.value)) || 1));
+  input.value = count;
+  const at = Number($('blankPos').value);
+  insertBlanks(at, count);
+  render();
+  $('blankStatus').textContent = count === 1
+    ? `Se insertó 1 página en blanco: es la página ${at + 1}.`
+    : `Se insertaron ${count} páginas en blanco: de la página ${at + 1} a la ${at + count}.`;
+};
+$('clear').onclick = () => { pages = []; showError(''); $('status').textContent = $('blankStatus').textContent = ''; render(); $('file').focus(); };
 document.querySelectorAll('#opts input, #opts select').forEach(el => el.addEventListener('change', updatePlan));
 $('go').onclick = generate;
 $('previewBtn').onclick = showPreview;

@@ -4,16 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Compaginador Web</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
-<header>
-  <div class="bar">compaginador</div>
-</header>
-
 <main id="main">
   <div class="intro">
     <h1>Compagina tus PDFs para imprimir</h1>
@@ -41,6 +38,17 @@
       <button id="clear" class="btn quiet">Quitar todas</button>
     </div>
     <div id="tips" class="tips" hidden></div>
+    <form id="blankForm" class="blank-form" aria-labelledby="h-blank" novalidate>
+      <h3 id="h-blank">Insertar páginas en blanco</h3>
+      <label>Cuántas
+        <input type="number" id="blankCount" value="1" min="1" max="500" step="1" inputmode="numeric">
+      </label>
+      <label>Dónde
+        <select id="blankPos"></select>
+      </label>
+      <button type="submit" class="btn">Insertar</button>
+      <p id="blankStatus" class="hint" role="status" aria-live="polite"></p>
+    </form>
     <ol id="pages"></ol>
   </section>
 
