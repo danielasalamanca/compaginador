@@ -458,9 +458,9 @@ async function joinPages(out, ready) {
   });
 }
 
-// Incrusta una página dentro de un hueco de cellW × cellH según «fit»:
+// Calcula cómo entra una página en un hueco de cellW × cellH según «fit»:
 // contain = se ve entera, cover = llena el hueco, actual = 100 %. Lo que sobresale se recorta.
-async function embedFitted(out, page, cellW, cellH, fit) {
+function fitPage(page, cellW, cellH, fit) {
   if (!page.node.Contents()) return null; // pdf-lib no puede incrustar páginas vacías
   const g = geometry(page, true);
   const s = fit === 'actual' ? 1 : (fit === 'cover' ? Math.max : Math.min)(cellW / g.width, cellH / g.height);
@@ -468,8 +468,23 @@ async function embedFitted(out, page, cellW, cellH, fit) {
   const turned = g.rot % 180 !== 0;
   const bw = turned ? visH : visW, bh = turned ? visW : visH;
   const cx = (g.box.left + g.box.right) / 2, cy = (g.box.bottom + g.box.top) / 2;
-  const ep = await out.embedPage(page, { left: cx - bw / 2, right: cx + bw / 2, bottom: cy - bh / 2, top: cy + bh / 2 });
-  return { ep, rot: g.rot, width: bw * s, height: bh * s, shownW: visW * s, shownH: visH * s };
+  const crop = { left: cx - bw / 2, right: cx + bw / 2, bottom: cy - bh / 2, top: cy + bh / 2 };
+  return { page, crop, rot: g.rot, width: bw * s, height: bh * s, shownW: visW * s, shownH: visH * s };
+}
+
+// Incrusta de una vez las páginas de cada archivo para que compartan fuentes e imágenes:
+// una por una, cada página se llevaría su propia copia y el PDF pesaría muchísimo más
+async function embedByFile(out, items) {
+  const files = new Map();
+  for (const item of items) {
+    if (!item) continue;
+    if (!files.has(item.page.doc)) files.set(item.page.doc, []);
+    files.get(item.page.doc).push(item);
+  }
+  for (const group of files.values()) {
+    const embedded = await out.embedPages(group.map(x => x.page), group.map(x => x.crop));
+    group.forEach((x, i) => x.ep = embedded[i]);
+  }
 }
 
 // Dibuja una página incrustada centrada en su hueco, aplicando el giro (/Rotate es horario)
@@ -499,13 +514,13 @@ async function buildPdf() {
     const marks = $('marks').checked;
 
     // Incrustar cada página una sola vez
-    const embedded = await Promise.all(pages.map(p =>
-      p.blank ? null : embedFitted(out, ready.get(p.src).getPage(p.idx), w, h, fit)));
+    const items = pages.map(p => p.blank ? null : fitPage(ready.get(p.src).getPage(p.idx), w, h, fit));
+    await embedByFile(out, items);
 
     for (const s of sheets) {
       const pg = out.addPage([w * 2 + gap, h]);
-      place(pg, s[0] === null ? null : embedded[s[0]], 0, w, h);
-      place(pg, s[1] === null ? null : embedded[s[1]], w + gap, w, h);
+      place(pg, s[0] === null ? null : items[s[0]], 0, w, h);
+      place(pg, s[1] === null ? null : items[s[1]], w + gap, w, h);
       if (marks) {
         const cx = w + gap / 2;
         pg.drawLine({ start: { x: cx, y: 0 }, end: { x: cx, y: 8 }, thickness: .5, color: rgb(0, 0, 0) });
