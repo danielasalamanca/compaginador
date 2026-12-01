@@ -12,35 +12,51 @@ const PAPERS = {
 
 const toMm = v => Math.round(v / MM);
 
-// Medidas de la hoja compaginada. El papel y la escala solo se eligen en el cuadernillo;
-// sin papel elegido, la hoja mide dos páginas de ancho.
+// Medidas de la hoja compaginada. El papel y la escala solo se eligen al encuadernar;
+// sin papel elegido, la hoja mide lo mismo que las páginas que lleva.
 function layout() {
   const report = sizeReport();
   const w = report.ref.width, h = report.ref.height;
-  const gap = Math.min(30, Math.max(0, parseFloat($('gap').value) || 0)) * MM;
-  const paper = val('mode') === 'booklet' ? PAPERS[$('paper').value] : null;
-  const base = { w, h, gap, others: report.others, paper: paper ? paper[0] : null };
-  if (!paper) return { ...base, scale: 1, sheetW: w * 2 + gap, sheetH: h, clipped: false };
-  const sheetW = paper[1] * MM, sheetH = paper[2] * MM;
-  // el espacio central se mide en el papel: no se escala
-  const scale = val('scale') === 'fit' ? Math.min((sheetW - gap) / (w * 2), sheetH / h) : 1;
-  const clipped = w * 2 * scale + gap > sheetW + 1.5 || h * scale > sheetH + 1.5;
-  return { ...base, scale, sheetW, sheetH, clipped };
+  const m = mode(), loose = m === 'loose';
+  const limit = (id, max) => Math.min(max, Math.max(0, parseFloat($(id).value) || 0)) * MM;
+  // con hojas sueltas hay una página por cara y un margen; al doblar, dos y un espacio central
+  const cols = loose ? 1 : 2, gap = loose ? 0 : limit('gap', 30), margin = loose ? limit('margin', 40) : 0;
+  const paper = m === 'booklet' || loose ? PAPERS[$('paper').value] : null;
+  let sheetW = w * cols + gap, sheetH = h;
+  if (paper) {
+    const upright = loose && h >= w; // hojas sueltas verticales: papel en vertical
+    sheetW = paper[upright ? 2 : 1] * MM;
+    sheetH = paper[upright ? 1 : 2] * MM;
+  }
+  const areaW = sheetW - gap - margin;
+  // el margen y el espacio central se miden en el papel: no se escalan
+  const scale = paper && val('scale') === 'real' ? 1 : Math.min(areaW / (w * cols), sheetH / h);
+  const clipped = w * cols * scale > areaW + 1.5 || h * scale > sheetH + 1.5;
+  return { w, h, gap, margin, others: report.others, paper: paper ? paper[0] : null, scale, sheetW, sheetH, clipped };
 }
+
+const orientation = l => l.sheetH > l.sheetW ? 'vertical' : 'horizontal';
+
+// El borde vertical de la hoja: voltear por él deja los reversos derechos, como al pasar una página
+const naturalEdge = l => l.sheetH > l.sheetW ? 'long' : 'short';
 
 // Nombre del papel que hay que cargar en la impresora
 function paperName(l) {
-  const size = `${toMm(l.sheetW)} × ${toMm(l.sheetH)} mm`;
+  const a = toMm(l.sheetW), b = toMm(l.sheetH);
+  const size = `${a} × ${b} mm`;
   if (l.paper) return `${l.paper} (${size})`;
-  const same = Object.values(PAPERS).find(p => Math.abs(p[1] - l.sheetW / MM) < 1.5 && Math.abs(p[2] - l.sheetH / MM) < 1.5);
+  const near = (x, y) => Math.abs(x - y) < 1.5;
+  const wmm = l.sheetW / MM, hmm = l.sheetH / MM;
+  const same = Object.values(PAPERS).find(p => (near(p[1], wmm) && near(p[2], hmm)) || (near(p[2], wmm) && near(p[1], hmm)));
   return same ? `${same[0]} (${size})` : `${size} (no es un tamaño estándar)`;
 }
 
-const isManual = () => val('mode') === 'booklet' && val('printer') === 'manual';
+const printable = () => mode() === 'booklet' || mode() === 'loose';
+const isManual = () => printable() && val('printer') === 'manual';
 
-// ¿Hay que girar 180° los reversos? Equivale a voltear por el borde largo
-const backsRotated = () => val('mode') === 'booklet' &&
-  (val('printer') === 'duplex' ? val('edge') === 'long' : $('rotateBacks').checked);
+// ¿Hay que girar 180° los reversos? Equivale a voltear por el otro borde
+const backsRotated = () => printable() && val('printer') !== 'one' &&
+  (val('printer') === 'duplex' ? val('edge') !== naturalEdge(layout()) : $('rotateBacks').checked);
 
 function rotateBacks(doc) {
   if (!backsRotated()) return;
@@ -66,31 +82,41 @@ function download(bytes, filename) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
-// Hoja de prueba: un cuadernillo en miniatura con números grandes. A doble cara basta una hoja;
+// Hoja de prueba: el trabajo en miniatura con números grandes. A doble cara basta una hoja;
 // a una cara se usan dos, para comprobar también el orden de los reversos.
 async function buildTestPdf() {
   const l = layout();
-  const count = isManual() ? 8 : 4;
-  let faces = imposeBooklet(Array.from({ length: count }, (_, i) => i + 1));
-  if (val('binding') === 'rtl') faces = faces.map(f => [f[1], f[0]]);
+  const loose = mode() === 'loose', rtl = val('binding') === 'rtl';
+  const count = (loose ? 2 : 4) * (isManual() ? 2 : 1);
+  const numbers = Array.from({ length: count }, (_, i) => i + 1);
+  let faces = loose ? numbers.map(n => [n]) : imposeBooklet(numbers);
+  if (rtl && !loose) faces = faces.map(f => [f[1], f[0]]);
   const out = await PDFDocument.create();
   const regular = await out.embedFont(PDFLib.StandardFonts.Helvetica);
   const bold = await out.embedFont(PDFLib.StandardFonts.HelveticaBold);
   faces.forEach((face, k) => {
     const sheet = out.addPage([l.sheetW, l.sheetH]);
-    const half = l.sheetW / 2;
-    const unit = Math.min(half, l.sheetH);
+    const cell = l.sheetW / face.length;
+    const unit = Math.min(cell, l.sheetH);
+    let start = 0, width = cell;
+    if (loose) {
+      // franja gris donde irá la encuadernación (de al menos 8 mm para que se vea)
+      const strip = Math.max(8 * MM, l.margin), left = marginOnLeft(k);
+      sheet.drawRectangle({ x: left ? 0 : l.sheetW - strip, y: 0, width: strip, height: l.sheetH, color: rgb(.82, .82, .82) });
+      start = left ? strip : 0;
+      width = cell - strip;
+    }
     face.forEach((n, side) => {
-      // centra un texto en su mitad y lo encoge si no cabe
+      // centra un texto en su hueco y lo encoge si no cabe
       const write = (text, y, size, font = regular) => {
-        const fitted = Math.min(size, size * (half * .82) / font.widthOfTextAtSize(text, size));
-        sheet.drawText(text, { x: half * side + (half - font.widthOfTextAtSize(text, fitted)) / 2, y, size: fitted, font });
+        const fitted = Math.min(size, size * (width * .82) / font.widthOfTextAtSize(text, size));
+        sheet.drawText(text, { x: start + cell * side + (width - font.widthOfTextAtSize(text, fitted)) / 2, y, size: fitted, font });
       };
       write('ARRIBA', l.sheetH * .84, unit * .08, bold);
       write(String(n), l.sheetH * .42, unit * .46, bold);
       write(`Hoja de prueba ${Math.floor(k / 2) + 1}, ${k % 2 ? 'reverso' : 'frente'}`, l.sheetH * .28, unit * .045);
-      write(`Al doblar, las páginas van del 1 al ${count},`, l.sheetH * .2, unit * .035);
-      write('en orden y sin ninguna de cabeza.', l.sheetH * .15, unit * .035);
+      write(loose ? 'La franja gris es el lado de la encuadernación.' : `Al doblar, las páginas van del 1 al ${count},`, l.sheetH * .2, unit * .035);
+      write(loose ? 'Al pasar la hoja, todo debe verse derecho.' : 'en orden y sin ninguna de cabeza.', l.sheetH * .15, unit * .035);
     });
   });
   rotateBacks(out);
@@ -111,67 +137,157 @@ async function downloadTest(part) {
   }
 }
 
+const setRadio = (name, value) => document.querySelector(`input[name=${name}][value=${value}]`).checked = true;
+
+// Valores que se proponen solos mientras no los toques
+let marginTouched = false, edgeTouched = false;
+const DEFAULT_MARGIN = { espiral: 12, pegado: 10 };
+
+function updateDefaults() {
+  const loose = mode() === 'loose';
+  if (loose && !marginTouched) $('margin').value = DEFAULT_MARGIN[finish()];
+  if (!loose && val('printer') === 'one') setRadio('printer', 'duplex');
+  if (!edgeTouched) setRadio('edge', naturalEdge(layout()));
+}
+
+// Los nombres de papel se muestran con la orientación con que se van a usar
+function updatePaperList() {
+  const l = layout(), loose = mode() === 'loose', upright = loose && l.h >= l.w;
+  for (const option of $('paper').options) {
+    const p = PAPERS[option.value];
+    option.textContent = p
+      ? `${p[0]} (${Math.round(p[upright ? 2 : 1])} × ${Math.round(p[upright ? 1 : 2])} mm)`
+      : loose ? 'Igual a tus páginas' : 'Igual a dos páginas juntas';
+  }
+}
+
 function updatePrintOptions() {
-  const booklet = val('mode') === 'booklet', manual = isManual();
-  $('booklet-print').hidden = !booklet;
+  const show = printable();
+  $('print-opts').hidden = !show;
+  $('test-sec').hidden = $('guide').hidden = !show;
+  $('blankFix').hidden = $('blankFixDone').hidden = true;
+  if (!show) {
+    $('go').hidden = false;
+    $('goFronts').hidden = $('goBacks').hidden = $('rotatedNote').hidden = true;
+    return;
+  }
+  updateDefaults();
+  updatePaperList();
+  const loose = mode() === 'loose', manual = isManual(), one = val('printer') === 'one';
+  $('oneRow').hidden = !loose;
   $('scale-row').hidden = $('paper').value === 'auto';
-  $('duplexOpts').hidden = manual;
+  $('duplexOpts').hidden = manual || one;
   $('manualOpts').hidden = !manual;
   $('go').hidden = manual;
   $('goFronts').hidden = $('goBacks').hidden = !manual;
-  $('test-sec').hidden = !booklet;
+  $('test-sec').hidden = one;
   $('testBtn').hidden = manual;
   $('testFronts').hidden = $('testBacks').hidden = !manual;
-  $('guide').hidden = !booklet;
   $('rotatedNote').hidden = !backsRotated();
+  $('testText').textContent = loose
+    ? 'Imprímela con los mismos ajustes, pasa la hoja como en un libro y comprueba que los números están derechos y la franja gris queda en el mismo borde del papel.'
+    : 'Imprímela con los mismos ajustes, dóblala y comprueba que los números van en orden y derechos.';
 
   // aviso de páginas en blanco, con la opción de ponerlas antes de la contraportada
   const missing = (4 - pages.length % 4) % 4;
-  $('blankFix').hidden = !booklet || !missing || pages.length < 2;
-  $('blankFixDone').hidden = true;
+  $('blankFix').hidden = loose || !missing || pages.length < 2;
   if (!$('blankFix').hidden) {
     $('blankFixText').textContent = (missing === 1 ? 'Falta 1 página' : `Faltan ${missing} páginas`) +
-      ' para completar el cuadernillo. Si no haces nada, se ' + (missing === 1 ? 'añadirá' : 'añadirán') +
+      ' para completar las hojas. Si no haces nada, se ' + (missing === 1 ? 'añadirá' : 'añadirán') +
       ' al final y la contraportada quedará en blanco.';
     $('blankBefore').textContent = missing === 1 ? 'Ponerla antes de la última página' : 'Ponerlas antes de la última página';
   }
 
-  if (!booklet) return;
   const l = layout();
+  const natural = naturalEdge(l);
+  const recommended = 'Lo recomendado. Compruébalo con la prueba.';
+  const other = 'Si tu impresora no deja elegir el otro. Los reversos se giran 180°.';
+  $('shortNote').textContent = natural === 'short' ? recommended : other;
+  $('longNote').textContent = natural === 'long' ? recommended : other;
   const percent = Math.round(l.scale * 100);
-  $('paperNote').textContent = `Hoja: ${paperName(l)}, en horizontal. Tus páginas saldrán al ${percent} % de su tamaño.` +
+  $('paperNote').textContent = `Hoja: ${paperName(l)}, en ${orientation(l)}. Tus páginas saldrán al ${percent} % de su tamaño.` +
     (l.clipped ? ' No caben al 100 %: se recortarán los bordes. Elige «Ajustar al papel» o un papel más grande.' : '');
   updateGuide(l, percent);
 }
 
-function updateGuide(l, percent) {
-  const sheets = Math.ceil(pages.length / 4);
-  const manual = isManual();
-  const hojas = sheets === 1 ? '1 hoja' : `${sheets} hojas`;
-  const steps = [
-    ['Papel', `${hojas} de ${paperName(l)}.`],
-    ['Escala', `En la ventana de impresión elige «Tamaño real» o «100 %», orientación horizontal. Tus páginas salen al ${percent} %.`],
-    manual
-      ? ['Imprime los frentes', 'Imprime «compaginado-frentes.pdf» por una sola cara.']
-      : ['Doble cara', `Imprime «compaginado.pdf» a doble cara, volteando por el borde ${val('edge') === 'long' ? 'largo' : 'corto'}.`],
-    ...(manual ? [['Imprime los reversos', 'Sin desordenar las hojas, devuélvelas a la bandeja igual que en la prueba e imprime «compaginado-reversos.pdf».']] : []),
-    ['Apila', sheets === 1
-      ? 'Deja la cara de la portada hacia fuera.'
-      : `Con los frentes hacia abajo, pon primero la hoja 1 (la de la portada) y encima las siguientes, en orden. La 1 queda por fuera y la ${sheets} en el centro.`],
-    ['Dobla', 'Dobla todo por la mitad, con la portada hacia fuera.'],
-    ['Encuaderna', 'Grapa o cose sobre el doblez, en dos o tres puntos.'],
-    ['Revisa', `Hojéalo: las ${sheets * 4} páginas deben estar en orden y derechas.`]
+const plural = (k, a, b) => `${k} ${k === 1 ? a : b}`;
+
+// Pasos de impresión, iguales para todas las encuadernaciones
+function printSteps(l, percent, sheets) {
+  const manual = isManual(), one = val('printer') === 'one';
+  return [
+    ['Papel', `${plural(sheets, 'hoja', 'hojas')} de ${paperName(l)}.`],
+    ['Escala', `En la ventana de impresión elige «Tamaño real» o «100 %», orientación ${orientation(l)}. Tus páginas salen al ${percent} %.`],
+    ...(manual ? [
+      ['Imprime los frentes', 'Imprime «compaginado-frentes.pdf» por una sola cara.'],
+      ['Imprime los reversos', 'Sin desordenar las hojas, devuélvelas a la bandeja igual que en la prueba e imprime «compaginado-reversos.pdf».']
+    ] : one ? [['Una cara', 'Imprime «compaginado.pdf» por una sola cara.']]
+      : [['Doble cara', `Imprime «compaginado.pdf» a doble cara, volteando por el borde ${val('edge') === 'long' ? 'largo' : 'corto'}.`]])
   ];
-  $('guideSteps').replaceChildren(...steps.map(([title, text]) => {
+}
+
+// Cómo armar cada encuadernación una vez impresa
+function bindingSteps(l, sheets) {
+  const rtl = val('binding') === 'rtl';
+  const side = rtl ? 'derecho' : 'izquierdo';
+  const total = sheets * 4;
+  switch (finish()) {
+    case 'grapa': return [
+      ['Apila', sheets === 1
+        ? 'Deja la cara de la portada hacia fuera.'
+        : `Con los frentes hacia abajo, pon primero la hoja 1 (la de la portada) y encima las siguientes, en orden. La 1 queda por fuera y la ${sheets} en el centro.`],
+      ['Dobla', 'Dobla todo por la mitad, con la portada hacia fuera.'],
+      ['Encuaderna', 'Grapa o cose sobre el doblez, en dos o tres puntos.'],
+      ['Revisa', `Hojéalo: las ${total} páginas deben estar en orden y derechas.`]
+    ];
+    case 'cosido': {
+      const list = signatureList();
+      return [
+        ['Separa los cuadernillos', list.map(signatureLabel).join('. ') + '.'],
+        ['Apila y dobla cada uno', 'Con los frentes hacia abajo, pon primero la hoja que lleva la primera página del grupo y encima las demás, en orden. Dobla el grupo por la mitad, con esa página hacia fuera, y marca bien el doblez.'],
+        ['Ordénalos', `Apílalos del 1 al ${list.length}.` + ($('spineMarks').checked && list.length > 1 ? ' Las rayas del lomo deben formar una escalera continua.' : ' Comprueba que los números de página siguen de uno a otro.')],
+        ['Perfora', 'Marca en el doblez los mismos puntos en todos los cuadernillos (de tres a cinco) y perfóralos antes de coser.'],
+        ['Cose', 'Pasa el hilo por los agujeros de cada cuadernillo y, al llegar a cada extremo, anúdalo con el del cuadernillo anterior.'],
+        ['Termina', 'Aprieta el lomo, refuérzalo con cola y coloca la cubierta.'],
+        ['Revisa', `Hojéalo: las ${total} páginas deben estar en orden y derechas.`]
+      ];
+    }
+    case 'espiral': return [
+      ['Ordena', 'Apila las hojas en orden, con la página 1 arriba, y pon una cubierta delante y detrás si la usas.'],
+      ['Perfora', `Perfora por el borde ${side}, dentro del margen de ${toMm(l.margin)} mm. Haz tandas pequeñas que quepan en la perforadora.`],
+      ['Encuaderna', 'Coloca la espiral o las anillas.'],
+      ['Revisa', `Hojéalo: las ${pages.length} páginas deben estar en orden y derechas.`]
+    ];
+    case 'pegado': return [
+      ['Iguala', `Apila las hojas en orden y golpéalas contra la mesa hasta que el borde ${side} quede perfectamente parejo.`],
+      ['Sujeta', 'Prénsalas entre dos cartones, dejando asomar el lomo unos milímetros. Lija suavemente ese borde.'],
+      ['Encola', 'Aplica cola blanca de encuadernar en varias capas finas, dejando secar entre una y otra.'],
+      ['Pon la cubierta', 'Envuelve el bloque con la cubierta, presiona el lomo y deja secar bajo peso varias horas.'],
+      ['Revisa', `Abre el libro con cuidado: las ${pages.length} páginas deben estar en orden y bien sujetas.`]
+    ];
+  }
+}
+
+const GUIDE_TITLES = { grapa: 'Cómo imprimir y armar tu cuadernillo', cosido: 'Cómo imprimir y coser tu libro',
+  espiral: 'Cómo imprimir y encuadernar con espiral o anillas', pegado: 'Cómo imprimir y pegar tu libro' };
+
+function updateGuide(l, percent) {
+  const faces = buildSheets().length;
+  const sheets = val('printer') === 'one' ? faces : faces / 2;
+  $('guideTitle').textContent = GUIDE_TITLES[finish()];
+  $('guideSteps').replaceChildren(...[...printSteps(l, percent, sheets), ...bindingSteps(l, sheets)].map(([title, text]) => {
     const li = document.createElement('li');
     const strong = document.createElement('strong');
     strong.textContent = title + '. ';
     li.append(strong, text);
     return li;
   }));
-  $('guideWarn').hidden = sheets <= 20;
 }
 
+$('margin').addEventListener('input', () => { marginTouched = true; });
+document.querySelectorAll('input[name=edge]').forEach(el => el.addEventListener('input', () => { edgeTouched = true; }));
+// al cambiar de encuadernación, el volteo vuelve a ser el recomendado
+document.querySelectorAll('input[name=finish]').forEach(el => el.addEventListener('input', () => { edgeTouched = false; }));
 $('blankBefore').onclick = () => {
   const missing = (4 - pages.length % 4) % 4;
   const at = pages.length - 1;
@@ -179,8 +295,8 @@ $('blankBefore').onclick = () => {
   render();
   const done = $('blankFixDone');
   done.textContent = missing === 1
-    ? `Se insertó 1 página en blanco: es la página ${at + 1}. Puedes quitarla en el paso 2.`
-    : `Se insertaron ${missing} páginas en blanco: de la ${at + 1} a la ${at + missing}. Puedes quitarlas en el paso 2.`;
+    ? `Se insertó 1 página en blanco: es la página ${at + 1}. Puedes quitarla en el paso 3.`
+    : `Se insertaron ${missing} páginas en blanco: de la ${at + 1} a la ${at + missing}. Puedes quitarlas en el paso 3.`;
   done.hidden = false;
   done.focus();
 };

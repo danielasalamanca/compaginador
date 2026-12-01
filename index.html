@@ -14,11 +14,34 @@
 <main id="main">
   <div class="intro">
     <h1>Compagina tus PDFs para imprimir</h1>
-    <p>Sube las páginas de tu diseño y descarga un único PDF con el orden correcto para imprimir. Tus archivos se quedan en tu ordenador: no se envían a ningún sitio.</p>
+    <p>Elige cómo vas a encuadernar, sube tus páginas y descarga el PDF listo para imprimir. Tus archivos se quedan en tu ordenador: no se envían a ningún sitio.</p>
   </div>
 
+  <section id="finish-sec" aria-labelledby="h-fin">
+    <h2 id="h-fin"><span class="num" aria-hidden="true"></span> ¿Cómo vas a encuadernar?</h2>
+    <div role="radiogroup" aria-labelledby="h-fin">
+      <div class="choices finishes">
+        <label class="choice finish"><input type="radio" name="finish" value="grapa" checked>
+          <span><svg class="draw" viewBox="0 0 80 60" aria-hidden="true"><path class="paper" d="M20 6h42v48H20z"/><path d="M26 6v48"/><path class="thick" d="M23 15v9M23 36v9"/></svg><strong>Grapado</strong><small>Hojas dobladas por la mitad, con grapas o un hilo en el doblez. Revistas, fanzines y folletos.</small></span></label>
+        <label class="choice finish"><input type="radio" name="finish" value="cosido">
+          <span><svg class="draw" viewBox="0 0 80 60" aria-hidden="true"><path class="paper" d="M12 6v36a8 8 0 0 0 16 0V6M32 6v36a8 8 0 0 0 16 0V6M52 6v36a8 8 0 0 0 16 0V6"/><path d="M20 6v36M40 6v36M60 6v36"/><path class="thick" d="M20 50v4h40v-4M40 50v4"/></svg><strong>Cosido en cuadernillos</strong><small>Varios grupos de hojas dobladas y cosidas entre sí. Libros y cuadernos con muchas páginas.</small></span></label>
+        <label class="choice finish"><input type="radio" name="finish" value="espiral">
+          <span><svg class="draw" viewBox="0 0 80 60" aria-hidden="true"><path class="paper" d="M22 6h42v48H22z"/><path class="thick" d="M17 12h11M17 21h11M17 30h11M17 39h11M17 48h11"/></svg><strong>Espiral o anillas</strong><small>Hojas sueltas perforadas. Trabajos, apuntes y recetarios.</small></span></label>
+        <label class="choice finish"><input type="radio" name="finish" value="pegado">
+          <span><svg class="draw" viewBox="0 0 80 60" aria-hidden="true"><path class="paper" d="M20 6h42v48H20z"/><path class="accent" d="M14 6h8v48h-8z"/></svg><strong>Pegado en el lomo</strong><small>Hojas sueltas encoladas por un borde, con cubierta. Tesis y libros finos.</small></span></label>
+      </div>
+      <p class="sub">¿No vas a encuadernar?</p>
+      <div class="choices finishes">
+        <label class="choice finish"><input type="radio" name="finish" value="revisar">
+          <span><svg class="draw" viewBox="0 0 80 60" aria-hidden="true"><path class="paper" d="M8 12h32v36H8zM40 12h32v36H40z"/><path d="M15 22h18M15 29h18M47 22h18M47 29h18"/></svg><strong>Solo ver dobles páginas</strong><small>Páginas enfrentadas en orden, para revisar o entregar. No sirve para encuadernar.</small></span></label>
+        <label class="choice finish"><input type="radio" name="finish" value="unir">
+          <span><svg class="draw" viewBox="0 0 80 60" aria-hidden="true"><path class="paper" d="M30 6h30v38H30z"/><path class="paper" d="M20 16h30v38H20z"/></svg><strong>Solo unir</strong><small>Un único PDF con una página por hoja, en el orden que elijas.</small></span></label>
+      </div>
+    </div>
+  </section>
+
   <section aria-labelledby="h-up">
-    <h2 id="h-up"><span class="num">1</span> Sube tus PDFs</h2>
+    <h2 id="h-up"><span class="num" aria-hidden="true"></span> Sube tus PDFs</h2>
     <div id="drop">
       <p>Arrastra aquí tus archivos, o</p>
       <label class="btn primary">Elegir archivos PDF
@@ -31,8 +54,14 @@
   </section>
 
   <section id="pages-sec" aria-labelledby="h-order" hidden>
-    <h2 id="h-order"><span class="num">2</span> Revisa el orden</h2>
-    <p class="hint">Usa las flechas de cada página para moverla, o arrástrala. Ahora tienes <strong><span id="count">0</span> páginas</strong>.</p>
+    <h2 id="h-order"><span class="num" aria-hidden="true"></span> Revisa el orden</h2>
+    <p class="hint">Ahora tienes <strong><span id="count">0</span> páginas</strong>.</p>
+    <div id="viewSwitch" class="switch" role="group" aria-label="Cómo ver las páginas">
+      <button type="button" data-view="list" aria-pressed="true">Ordenar páginas</button>
+      <button type="button" data-view="read" aria-pressed="false">Ver como se leerá</button>
+    </div>
+    <div id="listView">
+    <p class="hint">Usa las flechas de cada página para moverla, o arrástrala.</p>
     <div class="row">
       <button id="sort" class="btn">Ordenar por nombre de archivo</button>
       <button id="tipsBtn" class="btn" aria-expanded="false" aria-controls="tips">¿Cuántas páginas necesito?</button>
@@ -51,24 +80,36 @@
       <p id="blankStatus" class="hint" role="status" aria-live="polite"></p>
     </form>
     <ol id="pages"></ol>
+    </div>
+    <div id="readView" hidden>
+      <p id="readHint" class="hint"></p>
+      <ol id="spreads" class="spreads"></ol>
+    </div>
   </section>
 
   <section id="opts" aria-labelledby="h-opt" hidden>
-    <h2 id="h-opt"><span class="num">3</span> Elige cómo imprimir</h2>
+    <h2 id="h-opt"><span class="num" aria-hidden="true"></span> Ajusta la impresión</h2>
 
-    <fieldset>
-      <legend>Tipo de compaginado</legend>
-      <div class="choices">
-      <label class="choice"><input type="radio" name="mode" value="booklet" checked>
-        <span><strong>Cuadernillo</strong><small>Para grapar o doblar por la mitad. Reordena las páginas y las junta de dos en dos.</small></span></label>
-      <label class="choice"><input type="radio" name="mode" value="spreads">
-        <span><strong>Páginas enfrentadas</strong><small>Dobles páginas en orden, para revisar o entregar. No sirve para encuadernar.</small></span></label>
-      <label class="choice"><input type="radio" name="mode" value="single">
-        <span><strong>Solo unir</strong><small>Un único PDF con una página por hoja, en el orden que ves arriba.</small></span></label>
+      <div id="sewnOpts" hidden>
+        <fieldset aria-describedby="sigNote">
+          <legend>Páginas por cuadernillo</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="sigSize" value="8">
+              <span><strong>8 páginas</strong><small>2 hojas dobladas juntas. Para papel grueso.</small></span></label>
+            <label class="choice"><input type="radio" name="sigSize" value="16" checked>
+              <span><strong>16 páginas</strong><small>4 hojas. Lo habitual con papel de 75 a 90 g.</small></span></label>
+            <label class="choice"><input type="radio" name="sigSize" value="32">
+              <span><strong>32 páginas</strong><small>8 hojas. Solo con papel fino.</small></span></label>
+          </div>
+          <p id="sigNote" class="notice" role="status"></p>
+        </fieldset>
       </div>
-    </fieldset>
 
-    <div id="more">
+      <div id="thickNote" class="notice" hidden>
+        <p>Son muchas hojas para graparlas juntas: al doblarlas se abultan y las páginas centrales sobresalen.</p>
+        <button type="button" id="toSewn" class="btn">Cambiar a cosido en cuadernillos</button>
+      </div>
+
       <fieldset>
         <legend>Lado de la encuadernación</legend>
       <div class="choices">
@@ -94,10 +135,17 @@
         </div>
       </fieldset>
 
+      <div id="marginOpts" hidden>
+        <label class="field">Margen para la encuadernación (milímetros)
+          <input type="number" id="margin" value="12" min="0" max="40" step="1" inputmode="decimal" aria-describedby="marginNote">
+        </label>
+        <p id="marginNote" class="hint"></p>
+      </div>
+
       <label class="check" id="cover-row"><input type="checkbox" id="cover" checked>
         <span>La primera página es una portada que va sola</span></label>
 
-      <div id="booklet-print">
+      <div id="print-opts">
         <div id="blankFix" class="notice" hidden>
           <p id="blankFixText"></p>
           <button type="button" id="blankBefore" class="btn">Ponerlas antes de la última página</button>
@@ -132,6 +180,8 @@
               <span><strong>Imprime a doble cara</strong><small>Un solo PDF.</small></span></label>
             <label class="choice"><input type="radio" name="printer" value="manual">
               <span><strong>Solo por una cara</strong><small>Dos PDF: imprimes los frentes, das la vuelta a las hojas e imprimes los reversos.</small></span></label>
+            <label class="choice" id="oneRow" hidden><input type="radio" name="printer" value="one">
+              <span><strong>No quiero doble cara</strong><small>Cada página en su hoja, impresa por un solo lado.</small></span></label>
           </div>
         </fieldset>
 
@@ -139,9 +189,9 @@
           <legend>Voltear las hojas por</legend>
           <div class="choices">
             <label class="choice"><input type="radio" name="edge" value="short" checked>
-              <span><strong>El borde corto</strong><small>Lo recomendado. Compruébalo con la prueba.</small></span></label>
+              <span><strong>El borde corto</strong><small id="shortNote"></small></span></label>
             <label class="choice"><input type="radio" name="edge" value="long">
-              <span><strong>El borde largo</strong><small>Si tu impresora no deja elegir. Los reversos se giran 180°.</small></span></label>
+              <span><strong>El borde largo</strong><small id="longNote"></small></span></label>
           </div>
         </fieldset>
 
@@ -152,22 +202,22 @@
         </fieldset>
       </div>
 
-      <details>
+      <details id="moreOpts">
         <summary>Más opciones</summary>
+        <label class="check" id="spine-row" hidden><input type="checkbox" id="spineMarks"><span>Marcar cada cuadernillo en el lomo: una raya en escalera para ordenarlos sin equivocarte</span></label>
         <label class="field">Espacio en el centro (milímetros)
           <input type="number" id="gap" value="0" min="0" max="30" step="0.5" inputmode="decimal">
         </label>
         <label class="check"><input type="checkbox" id="marks"><span>Marcar el centro para doblar</span></label>
       </details>
-    </div>
   </section>
 
   <section id="go-sec" aria-labelledby="h-go" hidden>
-    <h2 id="h-go"><span class="num">4</span> Descarga</h2>
+    <h2 id="h-go"><span class="num" aria-hidden="true"></span> Descarga</h2>
     <p id="summary" class="hint"></p>
     <div id="test-sec" class="tips">
       <h3>Primero, una hoja de prueba</h3>
-      <p>Imprímela con los mismos ajustes, dóblala y comprueba que los números van en orden y derechos.</p>
+      <p id="testText"></p>
       <div class="row">
         <button type="button" id="testBtn" class="btn">Descargar hoja de prueba</button>
         <button type="button" id="testFronts" class="btn" hidden>1. Prueba: frentes</button>
@@ -188,9 +238,8 @@
       <div id="plan"></div>
     </details>
     <div id="guide" class="tips">
-      <h3>Cómo imprimir y armar tu cuadernillo</h3>
+      <h3 id="guideTitle">Cómo imprimir y armar tu cuadernillo</h3>
       <ol id="guideSteps"></ol>
-      <p id="guideWarn" class="hint" hidden>Son muchas hojas para un solo cuadernillo: al doblarlo se abultará y las páginas centrales sobresaldrán.</p>
       <button type="button" id="printGuide" class="btn">Imprimir estas instrucciones</button>
     </div>
   </section>
@@ -200,5 +249,6 @@
 <script src="vendor/pdf.min.js"></script>
 <script src="app.js"></script>
 <script src="impresion.js"></script>
+<script src="vistas.js"></script>
 </body>
 </html>

@@ -5,6 +5,13 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
 const $ = id => document.getElementById(id);
 const val = name => document.querySelector(`input[name=${name}]:checked`).value;
 
+// De la encuadernación elegida sale la forma de compaginar:
+// booklet = dos páginas por cara para doblar · loose = hojas sueltas con margen ·
+// spreads = dobles páginas en orden · single = solo unir
+const MODES = { grapa: 'booklet', cosido: 'booklet', espiral: 'loose', pegado: 'loose', revisar: 'spreads', unir: 'single' };
+const finish = () => val('finish');
+const mode = () => MODES[finish()];
+
 // pages: { name, doc (PDFDocument), src, idx } o { blank: true } para las insertadas a mano
 let pages = [];
 let dragFrom = null;
@@ -145,7 +152,7 @@ function sortByName() {
 
 function render(opts = {}) {
   const has = pages.length > 0;
-  $('pages-sec').hidden = $('opts').hidden = $('go-sec').hidden = !has;
+  $('pages-sec').hidden = $('go-sec').hidden = !has; // el paso de ajustes lo decide updatePlan
   $('count').textContent = pages.length;
   const ol = $('pages');
   ol.innerHTML = '';
@@ -213,45 +220,68 @@ function imposeBooklet(items) {
   return faces;
 }
 
-// Devuelve la lista de hojas: cada hoja es [izq, der] con índices de página (null = en blanco)
+// Páginas (ya con las blancas de relleno) de cada cuadernillo. Grapado: uno solo.
+// Cosido: del tamaño elegido, y el último se queda con las que sobran.
+function signatureSizes(n) {
+  const size = finish() === 'cosido' ? Number(val('sigSize')) : Infinity;
+  const sizes = [];
+  for (let left = Math.ceil(n / 4) * 4; left > 0; left -= size) sizes.push(Math.min(size, left));
+  return sizes;
+}
+
+// Caras de todos los cuadernillos, uno detrás de otro
+function imposeSignatures(items) {
+  let at = 0;
+  return signatureSizes(items.length).flatMap(size => imposeBooklet(items.slice(at, at += size)));
+}
+
+// Devuelve la lista de caras: cada una es [izq, der] o, con una página por cara, [página].
+// Son índices de página (null = en blanco)
 function buildSheets() {
-  const mode = val('mode'), rtl = val('binding') === 'rtl', cover = $('cover').checked;
+  const m = mode(), rtl = val('binding') === 'rtl', cover = $('cover').checked;
   let seq = pages.map((_, i) => i);
   let sheets = [];
-  if (mode === 'single') {
+  if (m === 'single') return seq.map(i => [i]);
+  if (m === 'loose') {
+    if (val('printer') !== 'one' && seq.length % 2) seq.push(null); // reverso de la última hoja
     return seq.map(i => [i]);
   }
-  if (mode === 'spreads') {
+  if (m === 'spreads') {
     if (cover) seq.unshift(null); // portada sola a la derecha
     if (seq.length % 2) seq.push(null);
     for (let i = 0; i < seq.length; i += 2) sheets.push([seq[i], seq[i + 1]]);
   } else {
-    sheets = imposeBooklet(seq);
+    sheets = imposeSignatures(seq);
   }
   if (rtl) sheets = sheets.map(s => [s[1], s[0]]);
   return sheets;
 }
 
 function updateTips() {
-  const n = pages.length, mode = val('mode'), cover = $('cover').checked;
+  const n = pages.length, m = mode(), cover = $('cover').checked;
   const plural = (k, a, b) => `${k} ${k === 1 ? a : b}`;
   let html;
-  if (mode === 'single') {
+  if (m === 'single') {
     html = '<p class="good">Con "Solo unir" sirve cualquier número de páginas.</p>';
-  } else if (mode === 'booklet') {
+  } else if (m === 'loose') {
+    html = `<p class="good">✓ Con hojas sueltas sirve cualquier número de páginas.</p>
+      <p>A doble cara cada hoja lleva 2 páginas; si el total es impar, el último reverso queda en blanco.</p>`;
+  } else if (m === 'booklet') {
     const up = Math.ceil(n / 4) * 4, down = Math.floor(n / 4) * 4;
     const chips = [4, 8, 12, 16, 20, 24, 28, 32].filter(x => x <= Math.max(32, up)).map(x => `<span>${x}</span>`).join('');
     if (n % 4 === 0) {
-      html = `<p class="good">✓ ${n} páginas es un número perfecto para un cuadernillo.</p>`;
+      html = `<p class="good">✓ ${n} páginas es un número perfecto: no sobran huecos.</p>`;
     } else {
-      html = `<p class="warn">Con ${n} páginas sobran huecos: un cuadernillo necesita un múltiplo de 4.</p><ul>
+      html = `<p class="warn">Con ${n} páginas sobran huecos: las hojas dobladas necesitan un múltiplo de 4.</p><ul>
         <li>Añade ${plural(up - n, 'página', 'páginas')} hasta llegar a <strong>${up}</strong>.</li>
         ${down >= 4 ? `<li>O quita ${plural(n - down, 'página', 'páginas')} para quedarte en <strong>${down}</strong>.</li>` : ''}
         <li>Si no cambias nada, ${up - n === 1 ? 'se añadirá' : 'se añadirán'} ${plural(up - n, 'página en blanco', 'páginas en blanco')} al final, y la contraportada quedará en el interior.</li>
-        <li>Para ponerlas antes de la contraportada, usa el botón del paso 3; para otro lugar, «Insertar páginas en blanco».</li></ul>`;
+        <li>Para ponerlas antes de la contraportada, usa el botón del paso 4; para otro lugar, «Insertar páginas en blanco».</li></ul>`;
     }
-    html += `<p style="margin-top:12px">Cada hoja impresa a doble cara aporta 4 páginas. Números que encajan:</p><div class="chips">${chips}</div>
-      <p style="margin-top:10px" class="hint">Pasadas unas 60–80 páginas, el cuadernillo se abulta al doblarse. Conviene dividirlo en varios.</p>`;
+    html += `<p style="margin-top:12px">Cada hoja impresa a doble cara aporta 4 páginas. Números que encajan:</p><div class="chips">${chips}</div>`;
+    if (finish() === 'grapa') {
+      html += '<p style="margin-top:10px" class="hint">Pasadas unas 60–80 páginas, el cuadernillo se abulta al doblarse. Conviene coserlo en varios.</p>';
+    }
   } else {
     const ok = cover ? n % 2 === 1 : n % 2 === 0;
     if (ok) {
@@ -264,9 +294,54 @@ function updateTips() {
   $('tips').innerHTML = html;
 }
 
-function sheetLabel(k, mode) {
-  if (mode === 'single') return 'Hoja ' + (k + 1);
-  return mode === 'booklet' ? (k % 2 ? 'Reverso' : 'Frente') + ' ' + (Math.floor(k / 2) + 1) : 'Doble ' + (k + 1);
+function sheetLabel(k) {
+  if (mode() === 'single' || (mode() === 'loose' && val('printer') === 'one')) return 'Hoja ' + (k + 1);
+  if (mode() === 'spreads') return 'Doble ' + (k + 1);
+  return (k % 2 ? 'Reverso' : 'Frente') + ' ' + (Math.floor(k / 2) + 1);
+}
+
+// «Cuadernillo 2: hojas 5–8, páginas 17–32»
+function signatureList() {
+  let page = 0, sheet = 0;
+  return signatureSizes(pages.length).map((size, i) => {
+    const info = { n: i + 1, size, face: sheet * 2, faces: size / 2,
+      sheets: [sheet + 1, sheet + size / 4], pages: [page + 1, page + size] };
+    page += size;
+    sheet += size / 4;
+    return info;
+  });
+}
+
+const range = ([a, b]) => a === b ? String(a) : `${a}–${b}`;
+const signatureLabel = s => `Cuadernillo ${s.n}: ${s.sheets[0] === s.sheets[1] ? 'hoja' : 'hojas'} ${range(s.sheets)}, páginas ${range(s.pages)}`;
+
+// Ajustes propios de cada encuadernación (qué se muestra en el paso de impresión)
+function updateFinishOptions() {
+  const m = mode(), sewn = finish() === 'cosido';
+  $('opts').hidden = !pages.length || m === 'single';
+  $('sewnOpts').hidden = !sewn;
+  $('spine-row').hidden = !sewn;
+  $('marginOpts').hidden = m !== 'loose';
+  $('cover-row').hidden = m !== 'spreads';
+  $('moreOpts').hidden = m === 'loose';
+  $('thickNote').hidden = finish() !== 'grapa' || pages.length <= 80;
+  $('bleedNote').textContent = m === 'loose'
+    ? 'Tus páginas traen sangrado. Se recortan al tamaño final.'
+    : 'Tus páginas traen sangrado. Al juntarlas de dos en dos se recortan al tamaño final.';
+  if (m === 'loose') {
+    const side = val('binding') === 'rtl' ? 'derecho' : 'izquierdo';
+    $('marginNote').textContent = `Espacio libre en el borde ${side} de cada página (en los reversos, en el borde contrario), para ` +
+      (finish() === 'espiral' ? 'las perforaciones. Entre 10 y 20 mm, según la espiral o las anillas.' : 'la cola y la apertura del libro. Unos 10 mm.');
+  }
+  if (sewn) {
+    const list = signatureList(), sizes = list.map(s => s.size);
+    const total = sizes.reduce((a, b) => a + b, 0) / 4;
+    let note = list.length === 1
+      ? `Sale un solo cuadernillo de ${sizes[0]} páginas (${total} ${total === 1 ? 'hoja' : 'hojas'}). Para coser varios, elige menos páginas por cuadernillo.`
+      : `Salen ${list.length} cuadernillos (${sizes.length > 6 ? `${list.length - 1} de ${sizes[0]} y el último de ${sizes[sizes.length - 1]}` : sizes.join(' + ')} páginas) en ${total} hojas.`;
+    if (list.length > 1 && sizes[sizes.length - 1] < sizes[0]) note += ' El último es más pequeño que los demás.';
+    $('sigNote').textContent = note;
+  }
 }
 
 function updateSizeNotes() {
@@ -276,39 +351,44 @@ function updateSizeNotes() {
   if (!others.length) return;
   const mm = v => Math.round(v / MM);
   const list = others.slice(0, 8).join(', ') + (others.length > 8 ? '…' : '');
-  $('sizeNote').textContent = `La mayoría mide ${mm(ref.width)} × ${mm(ref.height)} mm y ese será el tamaño de cada mitad. ` +
+  $('sizeNote').textContent = `La mayoría mide ${mm(ref.width)} × ${mm(ref.height)} mm y ese será el tamaño de cada ${mode() === 'loose' ? 'página' : 'mitad'}. ` +
     `${others.length === 1 ? 'Es distinta la página' : `Son distintas ${others.length} páginas:`} ${list}.`;
 }
 
 function updatePlan() {
   updateTips();
+  updateFinishOptions();
   if (!pages.length) return;
-  const sheets = buildSheets();
+  const m = mode();
   const lab = i => i === null ? 'en blanco' : 'pág. ' + (i + 1) + (pages[i].blank ? ' (en blanco)' : '');
-  const mode = val('mode');
   clearPreview();
-  $('more').hidden = mode === 'single';
-  $('cover-row').hidden = mode !== 'spreads';
   updateSizeNotes();
-  updatePrintOptions();
+  updatePrintOptions(); // primero: puede cambiar el tipo de impresora
+  renderSpreads();
+  const sheets = buildSheets();
   const blanks = sheets.flat().filter(x => x === null).length;
-  let summary, rows;
-  if (mode === 'single') {
-    summary = `Se generará un PDF de ${pages.length} páginas, una por hoja.`;
-    rows = sheets.map((s, k) => `Hoja ${k + 1}: ${lab(s[0])}`);
+  const added = blanks ? `, con ${blanks} ${blanks === 1 ? 'página en blanco añadida automáticamente' : 'páginas en blanco añadidas automáticamente'}` : '';
+  const count = (k, a, b) => `${k} ${k === 1 ? a : b}`;
+  let summary;
+  if (m === 'single') {
+    summary = `Se generará un PDF de ${count(pages.length, 'página', 'páginas')}, una por hoja.`;
+  } else if (m === 'spreads') {
+    summary = `Se generará un PDF de ${count(sheets.length, 'doble página', 'dobles páginas')}${added}, para revisar o entregar. No sirve para encuadernar.`;
   } else {
-    const added = blanks ? `, con ${blanks} ${blanks === 1 ? 'página en blanco añadida automáticamente' : 'páginas en blanco añadidas automáticamente'}` : '';
-    if (mode === 'spreads') {
-      summary = `Se generará un PDF de ${sheets.length} ${sheets.length === 1 ? 'doble página' : 'dobles páginas'}${added}, para revisar o entregar. No sirve para encuadernar: para eso elige «Cuadernillo».`;
-    } else {
-      const hojas = sheets.length / 2;
-      const files = isManual() ? 'Se generarán dos PDF (frentes y reversos) con' : 'Se generará un PDF de';
-      summary = `${files} ${sheets.length} caras (${hojas} ${hojas === 1 ? 'hoja' : 'hojas'} impresas por ambos lados)${added}. Antes de imprimir todo, haz la prueba.`;
-    }
-    rows = sheets.map((s, k) => `${sheetLabel(k, mode)}: ${lab(s[0])} y ${lab(s[1])}`);
+    const one = val('printer') === 'one';
+    const files = isManual() ? 'Se generarán dos PDF (frentes y reversos) con' : 'Se generará un PDF de';
+    const hojas = one ? sheets.length : sheets.length / 2;
+    summary = `${files} ${count(sheets.length, 'cara', 'caras')} (${count(hojas, 'hoja', 'hojas')} ` +
+      `${one ? 'impresas por un lado' : `impresa${hojas === 1 ? '' : 's'} por ambos lados`})${added}.` +
+      (one ? '' : ' Antes de imprimir todo, haz la prueba.');
   }
   $('summary').textContent = summary;
-  $('plan').innerHTML = rows.join('<br>');
+  const signatures = finish() === 'cosido' ? signatureList() : [];
+  $('plan').innerHTML = sheets.map((s, k) => {
+    const heading = signatures.find(x => x.face === k);
+    return (heading ? `<strong>${signatureLabel(heading)}</strong><br>` : '') +
+      `${sheetLabel(k)}: ${s.map(lab).join(' y ')}`;
+  }).join('<br>');
 }
 
 const name = k => PDFName.of(k);
@@ -511,36 +591,57 @@ function place(sheet, item, x, y, cellW, cellH, k) {
   });
 }
 
+// Una raya sobre el lomo de cada cuadernillo, cada vez más abajo: al apilarlos en orden
+// se ve una escalera. Va en la cara exterior (la primera de cada cuadernillo).
+function drawSpineMarks(out, sheetW, y, height) {
+  const list = signatureList();
+  const length = Math.min(18, height * .8 / list.length);
+  list.forEach((s, i) => out.getPage(s.face).drawRectangle({
+    x: sheetW / 2 - 2, y: y + height * .9 - (i + 1) * length, width: 4, height: length, color: rgb(0, 0, 0) }));
+}
+
+// ¿El margen de encuadernación va a la izquierda en la cara k?
+const marginOnLeft = k => (val('printer') === 'one' || k % 2 === 0) === (val('binding') === 'ltr');
+
 // forPrint aplica los ajustes de impresora; la vista previa muestra todas las caras derechas
 async function buildPdf(forPrint = false) {
   const sheets = buildSheets();
-  const mode = val('mode');
+  const m = mode();
   const out = await PDFDocument.create();
-  const { ready, lost } = await prepareAll(mode === 'single');
-  if (mode === 'single') {
+  const { ready, lost } = await prepareAll(m === 'single');
+  if (m === 'single') {
     await joinPages(out, ready);
   } else {
-    const { w, h, gap, others, scale, sheetW, sheetH } = layout();
+    const { w, h, gap, margin, others, scale, sheetW, sheetH } = layout();
     const fit = others.length ? val('fit') : 'contain';
     const cellW = w * scale, cellH = h * scale;
-    // el bloque de dos páginas va centrado: el doblez cae en la mitad del papel
-    const x = (sheetW - cellW * 2 - gap) / 2, y = (sheetH - cellH) / 2;
+    const y = (sheetH - cellH) / 2;
     const marks = $('marks').checked;
 
     // Incrustar cada página una sola vez
     const items = pages.map(p => p.blank ? null : fitPage(ready.get(p.src).getPage(p.idx), w, h, fit));
     await embedByFile(out, items);
+    const item = i => i === null ? null : items[i];
 
-    for (const s of sheets) {
+    sheets.forEach((s, k) => {
       const pg = out.addPage([sheetW, sheetH]);
-      place(pg, s[0] === null ? null : items[s[0]], x, y, cellW, cellH, scale);
-      place(pg, s[1] === null ? null : items[s[1]], x + cellW + gap, y, cellW, cellH, scale);
+      if (m === 'loose') {
+        // la página se centra en lo que deja libre el margen; si no cabe, se recorta por fuera
+        const side = margin + Math.max(0, (sheetW - margin - cellW) / 2);
+        place(pg, item(s[0]), marginOnLeft(k) ? side : sheetW - side - cellW, y, cellW, cellH, scale);
+        return;
+      }
+      // el bloque de dos páginas va centrado: el doblez cae en la mitad del papel
+      const x = (sheetW - cellW * 2 - gap) / 2;
+      place(pg, item(s[0]), x, y, cellW, cellH, scale);
+      place(pg, item(s[1]), x + cellW + gap, y, cellW, cellH, scale);
       if (marks) {
         const cx = sheetW / 2;
         pg.drawLine({ start: { x: cx, y: 0 }, end: { x: cx, y: 8 }, thickness: .5, color: rgb(0, 0, 0) });
         pg.drawLine({ start: { x: cx, y: sheetH }, end: { x: cx, y: sheetH - 8 }, thickness: .5, color: rgb(0, 0, 0) });
       }
-    }
+    });
+    if (finish() === 'cosido' && $('spineMarks').checked) drawSpineMarks(out, sheetW, y, cellH);
     if (forPrint) rotateBacks(out);
   }
   return { bytes: await out.save(), lost };
@@ -569,40 +670,6 @@ async function generate(part) {
 function clearPreview() {
   const pv = $('preview');
   if (pv) { pv.innerHTML = ''; pv.hidden = true; }
-}
-
-async function showPreview() {
-  const btn = $('previewBtn'), pv = $('preview'), st = $('status');
-  btn.disabled = true; st.className = ''; st.textContent = 'Preparando la vista previa…';
-  try {
-    const mode = val('mode');
-    const { bytes, lost } = await buildPdf();
-    const pdf = await openPdf(new Uint8Array(bytes));
-    pv.innerHTML = ''; pv.hidden = false;
-    for (let k = 1; k <= pdf.numPages; k++) {
-      const pg = await pdf.getPage(k);
-      const base = pg.getViewport({ scale: 1 });
-      const vp = pg.getViewport({ scale: Math.min(760, base.width * 2) / base.width });
-      const fig = document.createElement('figure');
-      const c = document.createElement('canvas');
-      c.width = vp.width; c.height = vp.height;
-      c.setAttribute('role', 'img');
-      c.setAttribute('aria-label', sheetLabel(k - 1, mode));
-      fig.appendChild(c);
-      const cap = document.createElement('figcaption');
-      cap.textContent = sheetLabel(k - 1, mode);
-      fig.appendChild(cap);
-      pv.appendChild(fig);
-      await pg.render({ canvasContext: c.getContext('2d'), viewport: vp, background: 'rgb(255,255,255)' }).promise;
-    }
-    st.textContent = lostWarning(lost).trim();
-    await pdf.destroy();
-  } catch (e) {
-    console.error(e);
-    st.textContent = 'No se pudo crear la vista previa. ' + e.message;
-  } finally {
-    btn.disabled = false;
-  }
 }
 
 $('file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
@@ -656,11 +723,16 @@ $('undoBtn').onclick = () => {
   render();
   $('clear').focus();
 };
-document.querySelectorAll('#opts input, #opts select').forEach(el => el.addEventListener('change', updatePlan));
+document.querySelectorAll('#finish-sec input, #opts input, #opts select').forEach(el => el.addEventListener('change', updatePlan));
+$('toSewn').onclick = () => {
+  const radio = document.querySelector('input[name=finish][value=cosido]');
+  radio.checked = true;
+  updatePlan();
+  document.querySelector('input[name=sigSize]:checked').focus();
+};
 $('go').onclick = () => generate('all');
 $('goFronts').onclick = () => generate('fronts');
 $('goBacks').onclick = () => generate('backs');
-$('previewBtn').onclick = showPreview;
 $('tipsBtn').onclick = () => {
   const open = $('tips').hidden;
   $('tips').hidden = !open;
