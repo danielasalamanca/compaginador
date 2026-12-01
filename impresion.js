@@ -7,7 +7,8 @@ const PAPERS = {
   a3: ['A3', 420, 297],
   carta: ['Carta', 279.4, 215.9],
   oficio: ['Oficio', 330, 216],
-  tabloide: ['Tabloide', 431.8, 279.4]
+  tabloide: ['Tabloide', 431.8, 279.4],
+  sra3: ['SRA3', 450, 320]
 };
 
 const toMm = v => Math.round(v / MM);
@@ -19,20 +20,29 @@ function layout() {
   const w = report.ref.width, h = report.ref.height;
   const m = mode(), loose = m === 'loose';
   const limit = (id, max) => Math.min(max, Math.max(0, parseFloat($(id).value) || 0)) * MM;
+  const bound = m === 'booklet' || loose;
+  const bleed = bound && $('keepBleed').checked ? bleedValue() : 0;
+  const crop = bound && $('cropMarks').checked;
+  const fold = !loose && $('marks').checked;
+  // sitio alrededor de la página para que las marcas queden fuera de ella
+  const around = crop || fold ? Math.max(bleed, 3 * MM) + 6 * MM : bleed;
+  const creep = m === 'booklet' && $('creep').checked ? paperThickness() * MM : 0;
   // con hojas sueltas hay una página por cara y un margen; al doblar, dos y un espacio central
-  const cols = loose ? 1 : 2, gap = loose ? 0 : limit('gap', 30), margin = loose ? limit('margin', 40) : 0;
-  const paper = m === 'booklet' || loose ? PAPERS[$('paper').value] : null;
-  let sheetW = w * cols + gap, sheetH = h;
+  const cols = loose ? 1 : 2, gap = loose ? 0 : limit('gap', 30);
+  const margin = loose && !bleed && !crop ? limit('margin', 40) : 0;
+  const paper = bound ? PAPERS[$('paper').value] : null;
+  let sheetW = w * cols + gap + around * 2, sheetH = h + around * 2;
   if (paper) {
     const upright = loose && h >= w; // hojas sueltas verticales: papel en vertical
     sheetW = paper[upright ? 2 : 1] * MM;
     sheetH = paper[upright ? 1 : 2] * MM;
   }
-  const areaW = sheetW - gap - margin;
-  // el margen y el espacio central se miden en el papel: no se escalan
-  const scale = paper && val('scale') === 'real' ? 1 : Math.min(areaW / (w * cols), sheetH / h);
-  const clipped = w * cols * scale > areaW + 1.5 || h * scale > sheetH + 1.5;
-  return { w, h, gap, margin, others: report.others, paper: paper ? paper[0] : null, scale, sheetW, sheetH, clipped };
+  const areaW = sheetW - gap - margin - around * 2, areaH = sheetH - around * 2;
+  // márgenes, marcas y espacio central se miden en el papel: no se escalan
+  const scale = paper && val('scale') === 'real' ? 1 : Math.min(areaW / (w * cols), areaH / h);
+  const clipped = w * cols * scale > areaW + 1.5 || h * scale > areaH + 1.5;
+  return { w, h, gap, margin, bleed, crop, fold, around, creep, others: report.others,
+    paper: paper ? paper[0] : null, scale, sheetW, sheetH, clipped };
 }
 
 const orientation = l => l.sheetH > l.sheetW ? 'vertical' : 'horizontal';
@@ -206,7 +216,9 @@ function updatePrintOptions() {
   $('longNote').textContent = natural === 'long' ? recommended : other;
   const percent = Math.round(l.scale * 100);
   $('paperNote').textContent = `Hoja: ${paperName(l)}, en ${orientation(l)}. Tus páginas saldrán al ${percent} % de su tamaño.` +
-    (l.clipped ? ' No caben al 100 %: se recortarán los bordes. Elige «Ajustar al papel» o un papel más grande.' : '');
+    (l.clipped ? ` No caben al 100 %${l.around ? ' con sus marcas o sangrado' : ''}: se recortarán los bordes. Elige «Ajustar al papel» o un papel más grande.` : '') +
+    (l.paper && l.around && percent < 100 ? ' Para que salgan al 100 % con sus marcas o sangrado, usa un papel más grande.' : '') +
+    (!l.paper && l.around ? ' Incluye sitio para las marcas o el sangrado: elige el papel de tu impresora para centrarlo en él.' : '');
   updateGuide(l, percent);
 }
 
@@ -231,6 +243,17 @@ function bindingSteps(l, sheets) {
   const rtl = val('binding') === 'rtl';
   const side = rtl ? 'derecho' : 'izquierdo';
   const total = sheets * 4;
+  const steps = assemblySteps(l, sheets, side, total);
+  if (!l.crop) return steps;
+  // los folios sueltos se cortan antes de armar; los doblados, ya encuadernados
+  const loose = mode() === 'loose';
+  const cut = ['Corta', loose ? 'Recorta cada hoja por las marcas de corte, antes de apilarlas.'
+    : 'Con el bloque ya unido, recorta por las marcas de corte arriba, abajo y por el lado contrario al lomo.'];
+  steps.splice(loose ? 0 : steps.findIndex(s => s[0] === (finish() === 'cosido' ? 'Termina' : 'Revisa')), 0, cut);
+  return steps;
+}
+
+function assemblySteps(l, sheets, side, total) {
   switch (finish()) {
     case 'grapa': return [
       ['Apila', sheets === 1
@@ -254,7 +277,7 @@ function bindingSteps(l, sheets) {
     }
     case 'espiral': return [
       ['Ordena', 'Apila las hojas en orden, con la página 1 arriba, y pon una cubierta delante y detrás si la usas.'],
-      ['Perfora', `Perfora por el borde ${side}, dentro del margen de ${toMm(l.margin)} mm. Haz tandas pequeñas que quepan en la perforadora.`],
+      ['Perfora', `Perfora por el borde ${side}, ${l.margin ? `dentro del margen de ${toMm(l.margin)} mm` : 'sin pasar del espacio que dejaste en tu diseño'}. Haz tandas pequeñas que quepan en la perforadora.`],
       ['Encuaderna', 'Coloca la espiral o las anillas.'],
       ['Revisa', `Hojéalo: las ${pages.length} páginas deben estar en orden y derechas.`]
     ];

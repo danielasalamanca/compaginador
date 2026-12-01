@@ -1,5 +1,5 @@
 const { PDFDocument, PDFName, PDFDict, PDFArray, PDFNumber, PDFRef, PDFStream, rgb, degrees,
-  pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject } = PDFLib;
+  pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject, cmyk, rectangle, clip, endPath } = PDFLib;
 const MM = 72 / 25.4;
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
 const $ = id => document.getElementById(id);
@@ -95,11 +95,17 @@ function geometry(page, trim) {
     return r.right > r.left && r.top > r.bottom ? r : a;
   };
   const visible = cut(rect(page.getMediaBox()), rect(page.getCropBox()));
-  const box = trim ? cut(visible, rect(page.getTrimBox())) : visible;
+  let box = trim ? cut(visible, rect(page.getTrimBox())) : visible;
+  const smaller = r => visible.right - visible.left - (r.right - r.left) > 1 || visible.top - visible.bottom - (r.top - r.bottom) > 1;
+  const ownBleed = smaller(box);
+  // sangrado que viene incluido en el tamaño de la página sin que el PDF lo declare
+  const inset = trim && !ownBleed ? declaredBleed() : 0;
+  if (inset && box.right - box.left > inset * 2 && box.top - box.bottom > inset * 2) {
+    box = { left: box.left + inset, right: box.right - inset, bottom: box.bottom + inset, top: box.top - inset };
+  }
   const rot = ((Math.round(page.getRotation().angle / 90) * 90) % 360 + 360) % 360;
   const bw = box.right - box.left, bh = box.top - box.bottom;
-  const bleed = visible.right - visible.left - bw > 1 || visible.top - visible.bottom - bh > 1;
-  return { box, rot, bleed, width: rot % 180 ? bh : bw, height: rot % 180 ? bw : bh };
+  return { box, visible, rot, ownBleed, bleed: smaller(box), width: rot % 180 ? bh : bw, height: rot % 180 ? bw : bh };
 }
 
 const pageGeometry = (p, trim) => geometry(p.doc.getPage(p.idx), trim);
@@ -323,11 +329,14 @@ function updateFinishOptions() {
   $('sewnOpts').hidden = !sewn;
   $('spine-row').hidden = !sewn;
   $('looseOpts').hidden = m !== 'loose';
+  const keepBleed = printable() && $('keepBleed').checked;
+  // al cortar a tamaño final no hay sitio para añadir un margen
+  $('marginField').hidden = $('marginNote').hidden = keepBleed || $('cropMarks').checked;
   $('cover-row').hidden = m !== 'spreads';
   $('moreOpts').hidden = m === 'loose';
   $('thickNote').hidden = finish() !== 'grapa' || pages.length <= 80;
-  $('bleedNote').textContent = m === 'loose'
-    ? 'Tus páginas traen sangrado. Se recortan al tamaño final.'
+  $('bleedNote').textContent = keepBleed ? 'El sangrado se conserva por fuera del tamaño final.'
+    : m === 'loose' ? 'Tus páginas traen sangrado. Se recortan al tamaño final.'
     : 'Tus páginas traen sangrado. Al juntarlas de dos en dos se recortan al tamaño final.';
   if (m === 'loose') {
     const side = val('binding') === 'rtl' ? 'derecho' : 'izquierdo';
@@ -365,6 +374,8 @@ function updatePlan() {
   clearPreview();
   updateSizeNotes();
   updatePrintOptions(); // primero: puede cambiar el tipo de impresora
+  updateProOptions();
+  clearCheck();
   renderSpreads();
   const sheets = buildSheets();
   const blanks = sheets.flat().filter(x => x === null).length;
@@ -551,7 +562,8 @@ async function joinPages(out, ready) {
 
 // Calcula cómo entra una página en un hueco de cellW × cellH según «fit»:
 // contain = se ve entera, cover = llena el hueco, actual = 100 %. Lo que sobresale se recorta.
-function fitPage(page, cellW, cellH, fit) {
+// bleed = cuánto sangrado conservar alrededor, medido en el hueco; solo el que la página tenga.
+function fitPage(page, cellW, cellH, fit, bleed = 0) {
   if (!page.node.Contents()) return null; // pdf-lib no puede incrustar páginas vacías
   const g = geometry(page, true);
   const s = fit === 'actual' ? 1 : (fit === 'cover' ? Math.max : Math.min)(cellW / g.width, cellH / g.height);
@@ -559,8 +571,14 @@ function fitPage(page, cellW, cellH, fit) {
   const turned = g.rot % 180 !== 0;
   const bw = turned ? visH : visW, bh = turned ? visW : visH;
   const cx = (g.box.left + g.box.right) / 2, cy = (g.box.bottom + g.box.top) / 2;
-  const crop = { left: cx - bw / 2, right: cx + bw / 2, bottom: cy - bh / 2, top: cy + bh / 2 };
-  return { page, crop, rot: g.rot, width: bw * s, height: bh * s, shownW: visW * s, shownH: visH * s };
+  const view = { left: cx - bw / 2, right: cx + bw / 2, bottom: cy - bh / 2, top: cy + bh / 2 };
+  const spare = room => Math.max(0, Math.min(bleed / s, room));
+  const more = { l: spare(view.left - g.visible.left), r: spare(g.visible.right - view.right),
+    b: spare(view.bottom - g.visible.bottom), t: spare(g.visible.top - view.top) };
+  const crop = { left: view.left - more.l, right: view.right + more.r, bottom: view.bottom - more.b, top: view.top + more.t };
+  const shown = turnSides(more, g.rot);
+  const ext = { l: shown.l * s, r: shown.r * s, b: shown.b * s, t: shown.t * s }; // sangrado ya en el hueco
+  return { page, crop, view, rot: g.rot, s, ext, shownW: visW * s, shownH: visH * s };
 }
 
 // Incrusta de una vez las páginas de cada archivo para que compartan fuentes e imágenes:
@@ -579,17 +597,27 @@ async function embedByFile(out, items) {
 }
 
 // Dibuja una página incrustada centrada en su hueco (x, y, cellW, cellH) a la escala k,
-// aplicando el giro (/Rotate es horario)
-function place(sheet, item, x, y, cellW, cellH, k) {
+// aplicando el giro (/Rotate es horario). dx la desplaza; allow limita cuánto puede salirse
+// por cada lado de su sitio (sangrado), y recorta el resto.
+function place(sheet, item, x, y, cellW, cellH, k, { dx = 0, allow } = {}) {
   if (!item) return;
-  const { ep, rot } = item;
-  const width = item.width * k, height = item.height * k, shownW = item.shownW * k, shownH = item.shownH * k;
+  const { ep, rot, ext } = item;
+  const shownW = item.shownW * k, shownH = item.shownH * k;
   const left = x + (cellW - shownW) / 2, bottom = y + (cellH - shownH) / 2;
+  // lo incrustado puede incluir sangrado alrededor de lo que se ve
+  const w = shownW + (ext.l + ext.r) * k, h = shownH + (ext.b + ext.t) * k;
+  const at = { x: left - ext.l * k + dx, y: bottom - ext.b * k };
+  if (allow) {
+    sheet.pushOperators(pushGraphicsState(), rectangle(left - allow.l, bottom - allow.b,
+      shownW + allow.l + allow.r, shownH + allow.b + allow.t), clip(), endPath());
+  }
+  const turned = rot % 180 !== 0;
   sheet.drawPage(ep, {
-    x: left + (rot === 180 || rot === 270 ? shownW : 0),
-    y: bottom + (rot === 90 || rot === 180 ? shownH : 0),
-    width, height, rotate: degrees((360 - rot) % 360)
+    x: at.x + (rot === 180 || rot === 270 ? w : 0),
+    y: at.y + (rot === 90 || rot === 180 ? h : 0),
+    width: turned ? h : w, height: turned ? w : h, rotate: degrees((360 - rot) % 360)
   });
+  if (allow) sheet.pushOperators(popGraphicsState());
 }
 
 // Una raya sobre el lomo de cada cuadernillo, cada vez más abajo: al apilarlos en orden
@@ -613,33 +641,42 @@ async function buildPdf(forPrint = false) {
   if (m === 'single') {
     await joinPages(out, ready);
   } else {
-    const { w, h, gap, margin, others, scale, sheetW, sheetH } = layout();
+    const l = layout();
+    const { w, h, gap, margin, others, scale, sheetW, sheetH, bleed, creep } = l;
     const fit = others.length ? val('fit') : 'contain';
     const cellW = w * scale, cellH = h * scale;
     const y = (sheetH - cellH) / 2;
-    const marks = $('marks').checked;
+    const signatures = creep ? signatureList() : [];
 
     // Incrustar cada página una sola vez
-    const items = pages.map(p => p.blank ? null : fitPage(ready.get(p.src).getPage(p.idx), w, h, fit));
+    const items = pages.map(p => p.blank ? null : fitPage(ready.get(p.src).getPage(p.idx), w, h, fit, bleed / scale));
     await embedByFile(out, items);
     const item = i => i === null ? null : items[i];
 
     sheets.forEach((s, k) => {
       const pg = out.addPage([sheetW, sheetH]);
       if (m === 'loose') {
-        // la página se centra en lo que deja libre el margen; si no cabe, se recorta por fuera
+        // la página se centra en lo que deja libre el margen; si no cabe, se recorta por fuera.
+        // Para cortar a tamaño final va siempre centrada.
         const side = margin + Math.max(0, (sheetW - margin - cellW) / 2);
-        place(pg, item(s[0]), marginOnLeft(k) ? side : sheetW - side - cellW, y, cellW, cellH, scale);
+        const x = l.around || bleed ? (sheetW - cellW) / 2 : marginOnLeft(k) ? side : sheetW - side - cellW;
+        place(pg, item(s[0]), x, y, cellW, cellH, scale,
+          { allow: bleed ? { l: bleed, r: bleed, b: bleed, t: bleed } : null });
+        if (l.crop) drawMarks(pg, { x0: x, x1: x + cellW, y0: y, y1: y + cellH }, l);
         return;
       }
       // el bloque de dos páginas va centrado: el doblez cae en la mitad del papel
       const x = (sheetW - cellW * 2 - gap) / 2;
-      place(pg, item(s[0]), x, y, cellW, cellH, scale);
-      place(pg, item(s[1]), x + cellW + gap, y, cellW, cellH, scale);
-      if (marks) {
-        const cx = sheetW / 2;
-        pg.drawLine({ start: { x: cx, y: 0 }, end: { x: cx, y: 8 }, thickness: .5, color: rgb(0, 0, 0) });
-        pg.drawLine({ start: { x: cx, y: sheetH }, end: { x: cx, y: sheetH - 8 }, thickness: .5, color: rgb(0, 0, 0) });
+      const shift = creep ? creepShift(signatures, k, creep) : 0;
+      // junto al doblez el sangrado solo puede ocupar medio espacio central
+      const inner = Math.min(bleed, gap / 2);
+      const allow = side => bleed || creep
+        ? { l: side ? inner : bleed, r: side ? bleed : inner, b: bleed, t: bleed } : null;
+      place(pg, item(s[0]), x, y, cellW, cellH, scale, { dx: shift, allow: allow(0) });
+      place(pg, item(s[1]), x + cellW + gap, y, cellW, cellH, scale, { dx: -shift, allow: allow(1) });
+      if (l.crop || l.fold) {
+        drawMarks(pg, { x0: x, x1: x + cellW * 2 + gap, y0: y, y1: y + cellH }, l,
+          { cuts: gap ? [x + cellW, x + cellW + gap] : [], fold: l.fold ? sheetW / 2 : 0 });
       }
     });
     if (finish() === 'cosido' && $('spineMarks').checked) drawSpineMarks(out, sheetW, y, cellH);

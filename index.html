@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
@@ -114,7 +114,7 @@
               <span><strong>Pegado en el lomo</strong><small>Se encolan y llevan cubierta.</small></span></label>
           </div>
         </fieldset>
-        <label class="field">Margen para la encuadernación (milímetros)
+        <label class="field" id="marginField">Margen para la encuadernación (milímetros)
           <input type="number" id="margin" value="12" min="0" max="40" step="1" inputmode="decimal" aria-describedby="marginNote">
         </label>
         <p id="marginNote" class="hint"></p>
@@ -170,6 +170,7 @@
               <option value="carta">Carta (279 × 216 mm)</option>
               <option value="oficio">Oficio (330 × 216 mm)</option>
               <option value="tabloide">Tabloide (432 × 279 mm)</option>
+              <option value="sra3">SRA3 (450 × 320 mm)</option>
             </select>
           </label>
           <div id="scale-row" class="choices" role="radiogroup" aria-label="Escala">
@@ -210,6 +211,30 @@
         </fieldset>
       </div>
 
+      <details id="pro">
+        <summary>Para imprenta: sangrado, marcas de corte y lomo</summary>
+        <label class="check"><input type="checkbox" id="cropMarks"><span>Poner marcas de corte, fuera de la página</span></label>
+        <label class="check"><input type="checkbox" id="keepBleed"><span>Conservar el sangrado alrededor de cada página</span></label>
+        <div id="bleedFields" hidden>
+          <label class="field">Sangrado (milímetros)
+            <input type="number" id="bleed" value="3" min="0" max="10" step="0.5" inputmode="decimal">
+          </label>
+          <label class="check" id="bleedIncludedRow"><input type="checkbox" id="bleedIncluded"><span>Algunas páginas no declaran sangrado, pero su tamaño ya lo incluye</span></label>
+        </div>
+        <p id="proNote" class="notice" role="status" hidden></p>
+        <label class="check" id="creepRow"><input type="checkbox" id="creep"><span>Compensar el arrastre: acercar al doblez el contenido de las hojas interiores</span></label>
+        <label class="field" id="thicknessRow">Grosor de una hoja de papel (milímetros)
+          <input type="number" id="thickness" value="0.1" min="0.03" max="0.6" step="0.01" inputmode="decimal" aria-describedby="thicknessHint">
+        </label>
+        <p id="thicknessHint" class="hint">Un papel de 80 g mide unos 0,1 mm. Para saber el tuyo, mide 20 hojas juntas y divide por 20.</p>
+        <p id="creepNote" class="hint" hidden></p>
+        <div id="spineBox" hidden>
+          <p id="spineNote" class="notice"></p>
+          <button type="button" id="coverBtn" class="btn">Descargar plantilla de cubierta</button>
+          <p id="coverStatus" class="hint" role="status"></p>
+        </div>
+      </details>
+
       <details id="moreOpts">
         <summary>Más opciones</summary>
         <label class="check" id="spine-row" hidden><input type="checkbox" id="spineMarks"><span>Marcar cada cuadernillo en el lomo: una raya en escalera para ordenarlos sin equivocarte</span></label>
@@ -223,6 +248,13 @@
   <section id="go-sec" aria-labelledby="h-go" hidden>
     <h2 id="h-go"><span class="num" aria-hidden="true"></span> Descarga</h2>
     <p id="summary" class="hint"></p>
+    <div class="tips">
+      <h3>Revisión previa</h3>
+      <p>Busca imágenes con poca resolución, fuentes sin incrustar y texto demasiado cerca del lomo o del borde.</p>
+      <button type="button" id="checkBtn" class="btn">Revisar mis páginas</button>
+      <p id="checkStatus" class="hint" role="status"></p>
+      <ul id="checkResults" class="results"></ul>
+    </div>
     <div id="test-sec" class="tips">
       <h3>Primero, una hoja de prueba</h3>
       <p id="testText"></p>
@@ -255,8 +287,9 @@
 
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="app.js?v=4"></script>
-<script src="impresion.js?v=4"></script>
-<script src="vistas.js?v=4"></script>
+<script src="app.js?v=5"></script>
+<script src="impresion.js?v=5"></script>
+<script src="vistas.js?v=5"></script>
+<script src="profesional.js?v=5"></script>
 </body>
 </html>
