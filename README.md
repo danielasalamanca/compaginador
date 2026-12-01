@@ -9,10 +9,12 @@ Funciona 100 % en el navegador (usa [pdf-lib](https://pdf-lib.js.org/), incluido
 3. Sube tus PDFs, sueltos o de varias páginas (se ordenan por nombre; puedes reordenar arrastrando). Con «Ver como se leerá» se ven las dobles páginas tal como quedarán al hojear.
 4. Ajusta la impresión y descarga el PDF.
 
+Al cambiar `style.css`, `app.js`, `impresion.js` o `vistas.js`, sube el número de `?v=` en `index.html`: así nadie ve la página nueva con archivos antiguos guardados en su navegador.
+
 ## Encuadernaciones
 - **Grapado**: orden de imposición para doblar por la mitad (8 | 1, 2 | 7, …), rellenando con páginas en blanco hasta múltiplo de 4.
 - **Cosido en cuadernillos**: lo mismo repartido en cuadernillos de 8, 16 o 32 páginas; el último se queda con las que sobran. Marcas opcionales en el lomo para ordenarlos.
-- **Espiral o anillas** y **pegado en el lomo**: una página por cara, con margen de encuadernación en el borde interior. A doble cara o a una sola.
+- **Hojas sueltas**: una página por cara, con margen de encuadernación en el borde interior. A doble cara o a una sola. Después se elige espiral o anillas, o pegado en el lomo, que solo cambian el margen propuesto y los pasos de armado.
 - **Solo ver dobles páginas**: en orden (con opción de portada sola), para revisar o entregar. No es una imposición para encuadernar.
 - **Solo unir**: concatena en orden conservando giro, cajas, enlaces internos y comentarios. Los campos de formulario quedan fijados en la página.
 

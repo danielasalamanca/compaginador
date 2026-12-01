@@ -54,12 +54,9 @@ label.btn:focus-within{outline:3px solid var(--ink);outline-offset:3px}
 .tips li{margin-bottom:8px}
 
 /* encuadernación */
-.choices.finishes{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
 .finish .draw{display:block;width:80px;height:60px;margin-bottom:10px;fill:none;stroke:var(--ink);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .draw .paper{fill:var(--card)}
-.draw .accent{fill:var(--accent)}
 .draw .thick{stroke-width:3}
-.choice:has(input:checked) .draw .accent{fill:var(--ink)}
 .sub{font-weight:600;margin:20px 0 10px}
 
 /* ver como se leerá */

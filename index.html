@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300..700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
@@ -20,22 +20,20 @@
   <section id="finish-sec" aria-labelledby="h-fin">
     <h2 id="h-fin"><span class="num" aria-hidden="true"></span> ¿Cómo vas a encuadernar?</h2>
     <div role="radiogroup" aria-labelledby="h-fin">
-      <div class="choices finishes">
+      <div class="choices">
         <label class="choice finish"><input type="radio" name="finish" value="grapa" checked>
-          <span><svg class="draw" viewBox="0 0 80 60" aria-hidden="true"><path class="paper" d="M20 6h42v48H20z"/><path d="M26 6v48"/><path class="thick" d="M23 15v9M23 36v9"/></svg><strong>Grapado</strong><small>Hojas dobladas por la mitad, con grapas o un hilo en el doblez. Revistas, fanzines y folletos.</small></span></label>
+          <span><svg class="draw" viewBox="0 0 80 60" width="80" height="60" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path class="paper" d="M20 6h42v48H20z"/><path d="M26 6v48"/><path class="thick" d="M23 15v9M23 36v9"/></svg><strong>Grapado</strong><small>Hojas dobladas por la mitad, con grapas o un hilo en el doblez. Revistas, fanzines y folletos.</small></span></label>
         <label class="choice finish"><input type="radio" name="finish" value="cosido">
-          <span><svg class="draw" viewBox="0 0 80 60" aria-hidden="true"><path class="paper" d="M12 6v36a8 8 0 0 0 16 0V6M32 6v36a8 8 0 0 0 16 0V6M52 6v36a8 8 0 0 0 16 0V6"/><path d="M20 6v36M40 6v36M60 6v36"/><path class="thick" d="M20 50v4h40v-4M40 50v4"/></svg><strong>Cosido en cuadernillos</strong><small>Varios grupos de hojas dobladas y cosidas entre sí. Libros y cuadernos con muchas páginas.</small></span></label>
-        <label class="choice finish"><input type="radio" name="finish" value="espiral">
-          <span><svg class="draw" viewBox="0 0 80 60" aria-hidden="true"><path class="paper" d="M22 6h42v48H22z"/><path class="thick" d="M17 12h11M17 21h11M17 30h11M17 39h11M17 48h11"/></svg><strong>Espiral o anillas</strong><small>Hojas sueltas perforadas. Trabajos, apuntes y recetarios.</small></span></label>
-        <label class="choice finish"><input type="radio" name="finish" value="pegado">
-          <span><svg class="draw" viewBox="0 0 80 60" aria-hidden="true"><path class="paper" d="M20 6h42v48H20z"/><path class="accent" d="M14 6h8v48h-8z"/></svg><strong>Pegado en el lomo</strong><small>Hojas sueltas encoladas por un borde, con cubierta. Tesis y libros finos.</small></span></label>
+          <span><svg class="draw" viewBox="0 0 80 60" width="80" height="60" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path class="paper" d="M12 6v36a8 8 0 0 0 16 0V6M32 6v36a8 8 0 0 0 16 0V6M52 6v36a8 8 0 0 0 16 0V6"/><path d="M20 6v36M40 6v36M60 6v36"/><path class="thick" d="M20 50v4h40v-4M40 50v4"/></svg><strong>Cosido en cuadernillos</strong><small>Varios grupos de hojas dobladas y cosidas entre sí. Libros y cuadernos con muchas páginas.</small></span></label>
+        <label class="choice finish"><input type="radio" name="finish" value="sueltas">
+          <span><svg class="draw" viewBox="0 0 80 60" width="80" height="60" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path class="paper" d="M20 6h42v48H20z"/><path stroke-dasharray="3 3" d="M31 6v48"/><path class="dots" stroke-width="4" d="M25.5 14h.1M25.5 24h.1M25.5 34h.1M25.5 44h.1"/></svg><strong>Hojas sueltas</strong><small>Unidas por un borde con espiral, anillas o cola. Trabajos, apuntes y tesis.</small></span></label>
       </div>
       <p class="sub">¿No vas a encuadernar?</p>
-      <div class="choices finishes">
+      <div class="choices">
         <label class="choice finish"><input type="radio" name="finish" value="revisar">
-          <span><svg class="draw" viewBox="0 0 80 60" aria-hidden="true"><path class="paper" d="M8 12h32v36H8zM40 12h32v36H40z"/><path d="M15 22h18M15 29h18M47 22h18M47 29h18"/></svg><strong>Solo ver dobles páginas</strong><small>Páginas enfrentadas en orden, para revisar o entregar. No sirve para encuadernar.</small></span></label>
+          <span><svg class="draw" viewBox="0 0 80 60" width="80" height="60" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path class="paper" d="M8 12h32v36H8zM40 12h32v36H40z"/><path d="M15 22h18M15 29h18M47 22h18M47 29h18"/></svg><strong>Solo ver dobles páginas</strong><small>Páginas enfrentadas en orden, para revisar o entregar. No sirve para encuadernar.</small></span></label>
         <label class="choice finish"><input type="radio" name="finish" value="unir">
-          <span><svg class="draw" viewBox="0 0 80 60" aria-hidden="true"><path class="paper" d="M30 6h30v38H30z"/><path class="paper" d="M20 16h30v38H20z"/></svg><strong>Solo unir</strong><small>Un único PDF con una página por hoja, en el orden que elijas.</small></span></label>
+          <span><svg class="draw" viewBox="0 0 80 60" width="80" height="60" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path class="paper" d="M30 6h30v38H30z"/><path class="paper" d="M20 16h30v38H20z"/></svg><strong>Solo unir</strong><small>Un único PDF con una página por hoja, en el orden que elijas.</small></span></label>
       </div>
     </div>
   </section>
@@ -105,6 +103,23 @@
         </fieldset>
       </div>
 
+      <div id="looseOpts" hidden>
+        <fieldset aria-describedby="jointNote">
+          <legend>¿Cómo vas a unir las hojas?</legend>
+          <p id="jointNote" class="hint">El PDF se compagina igual. Esto cambia el margen propuesto y los pasos para armarlo.</p>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="joint" value="espiral" checked>
+              <span><strong>Espiral o anillas</strong><small>Las hojas se perforan.</small></span></label>
+            <label class="choice"><input type="radio" name="joint" value="pegado">
+              <span><strong>Pegado en el lomo</strong><small>Se encolan y llevan cubierta.</small></span></label>
+          </div>
+        </fieldset>
+        <label class="field">Margen para la encuadernación (milímetros)
+          <input type="number" id="margin" value="12" min="0" max="40" step="1" inputmode="decimal" aria-describedby="marginNote">
+        </label>
+        <p id="marginNote" class="hint"></p>
+      </div>
+
       <div id="thickNote" class="notice" hidden>
         <p>Son muchas hojas para graparlas juntas: al doblarlas se abultan y las páginas centrales sobresalen.</p>
         <button type="button" id="toSewn" class="btn">Cambiar a cosido en cuadernillos</button>
@@ -134,13 +149,6 @@
             <span><strong>Tamaño real</strong><small>Al 100 %; con margen o recorte.</small></span></label>
         </div>
       </fieldset>
-
-      <div id="marginOpts" hidden>
-        <label class="field">Margen para la encuadernación (milímetros)
-          <input type="number" id="margin" value="12" min="0" max="40" step="1" inputmode="decimal" aria-describedby="marginNote">
-        </label>
-        <p id="marginNote" class="hint"></p>
-      </div>
 
       <label class="check" id="cover-row"><input type="checkbox" id="cover" checked>
         <span>La primera página es una portada que va sola</span></label>
@@ -247,8 +255,8 @@
 
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="app.js"></script>
-<script src="impresion.js"></script>
-<script src="vistas.js"></script>
+<script src="app.js?v=4"></script>
+<script src="impresion.js?v=4"></script>
+<script src="vistas.js?v=4"></script>
 </body>
 </html>

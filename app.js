@@ -9,7 +9,8 @@ const val = name => document.querySelector(`input[name=${name}]:checked`).value;
 // booklet = dos páginas por cara para doblar · loose = hojas sueltas con margen ·
 // spreads = dobles páginas en orden · single = solo unir
 const MODES = { grapa: 'booklet', cosido: 'booklet', espiral: 'loose', pegado: 'loose', revisar: 'spreads', unir: 'single' };
-const finish = () => val('finish');
+// con hojas sueltas, la encuadernación concreta (espiral o pegado) se elige en los ajustes
+const finish = () => val('finish') === 'sueltas' ? val('joint') : val('finish');
 const mode = () => MODES[finish()];
 
 // pages: { name, doc (PDFDocument), src, idx } o { blank: true } para las insertadas a mano
@@ -321,7 +322,7 @@ function updateFinishOptions() {
   $('opts').hidden = !pages.length || m === 'single';
   $('sewnOpts').hidden = !sewn;
   $('spine-row').hidden = !sewn;
-  $('marginOpts').hidden = m !== 'loose';
+  $('looseOpts').hidden = m !== 'loose';
   $('cover-row').hidden = m !== 'spreads';
   $('moreOpts').hidden = m === 'loose';
   $('thickNote').hidden = finish() !== 'grapa' || pages.length <= 80;
