@@ -27,6 +27,7 @@
       <p class="hint">Puedes subir páginas sueltas o documentos de varias páginas. Cada página se añade por separado.</p>
     </div>
     <p id="error" class="error" role="alert" hidden></p>
+    <div id="undo" class="undo" role="status" hidden><span id="undoText"></span> <button type="button" id="undoBtn" class="btn">Deshacer</button></div>
   </section>
 
   <section id="pages-sec" aria-labelledby="h-order" hidden>
@@ -61,7 +62,7 @@
       <label class="choice"><input type="radio" name="mode" value="booklet" checked>
         <span><strong>Cuadernillo</strong><small>Para grapar o doblar por la mitad. Reordena las páginas y las junta de dos en dos.</small></span></label>
       <label class="choice"><input type="radio" name="mode" value="spreads">
-        <span><strong>Páginas enfrentadas</strong><small>Junta las páginas de dos en dos sin cambiar su orden.</small></span></label>
+        <span><strong>Páginas enfrentadas</strong><small>Dobles páginas en orden, para revisar o entregar. No sirve para encuadernar.</small></span></label>
       <label class="choice"><input type="radio" name="mode" value="single">
         <span><strong>Solo unir</strong><small>Un único PDF con una página por hoja, en el orden que ves arriba.</small></span></label>
       </div>
@@ -76,6 +77,21 @@
         <label class="choice"><input type="radio" name="binding" value="rtl">
           <span><strong>Derecha</strong><small>Manga, árabe, hebreo…</small></span></label>
       </div>
+      </fieldset>
+
+      <p id="bleedNote" class="notice" hidden>Tus páginas traen sangrado. Al juntarlas de dos en dos se recortan al tamaño final.</p>
+
+      <fieldset id="fit-row" aria-describedby="sizeNote" hidden>
+        <legend>Páginas de distinto tamaño</legend>
+        <p id="sizeNote" class="notice"></p>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="fit" value="contain" checked>
+            <span><strong>Ajustar</strong><small>Se ven enteras; pueden quedar márgenes.</small></span></label>
+          <label class="choice"><input type="radio" name="fit" value="cover">
+            <span><strong>Rellenar</strong><small>Llenan el hueco; se recorta lo que sobra.</small></span></label>
+          <label class="choice"><input type="radio" name="fit" value="actual">
+            <span><strong>Tamaño real</strong><small>Al 100 %; con margen o recorte.</small></span></label>
+        </div>
       </fieldset>
 
       <label class="check" id="cover-row"><input type="checkbox" id="cover" checked>
@@ -109,7 +125,6 @@
 
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
-<script src="vendor/pdf.worker.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

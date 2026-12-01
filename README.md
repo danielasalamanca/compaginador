@@ -10,7 +10,12 @@ Funciona 100 % en el navegador (usa [pdf-lib](https://pdf-lib.js.org/), incluido
 
 ## Modos
 - **Cuadernillo**: orden de imposición para grapar/doblar (8 | 1, 2 | 7, …), rellenando con páginas en blanco hasta múltiplo de 4.
-- **Dobles consecutivas**: 2 páginas por cara sin reordenar (con opción de portada sola).
-- **Solo unir**: concatena en orden.
+- **Páginas enfrentadas**: dobles páginas en orden (con opción de portada sola), para revisar o entregar. No es una imposición para encuadernar.
+- **Solo unir**: concatena en orden conservando giro, cajas, enlaces internos y comentarios. Los campos de formulario quedan fijados en la página.
 
-Imprime a doble cara volteando por el borde corto.
+Imprime el cuadernillo a doble cara volteando por el borde corto.
+
+## Qué pasa con tus PDFs
+- Los que tienen contraseña o restricciones de seguridad se rechazan: hay que guardar antes una copia sin protección.
+- Al juntar dos páginas por cara se respetan el giro y el recorte, se recorta el sangrado (TrimBox) y los campos y comentarios se fijan en la página (los enlaces no se conservan). Si algo no se puede conservar, la app avisa.
+- Si hay tamaños distintos, manda el más repetido y puedes elegir ajustar, rellenar o mantener el tamaño real.
