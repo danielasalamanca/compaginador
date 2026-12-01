@@ -13,7 +13,13 @@ Funciona 100 % en el navegador (usa [pdf-lib](https://pdf-lib.js.org/), incluido
 - **Páginas enfrentadas**: dobles páginas en orden (con opción de portada sola), para revisar o entregar. No es una imposición para encuadernar.
 - **Solo unir**: concatena en orden conservando giro, cajas, enlaces internos y comentarios. Los campos de formulario quedan fijados en la página.
 
-Imprime el cuadernillo a doble cara volteando por el borde corto.
+## Imprimir el cuadernillo
+- **Papel y escala**: A4, A3, Carta, Oficio (216 × 330 mm) o Tabloide, ajustando al papel o al 100 %. Sin elegir papel, la hoja mide dos páginas de ancho. En el diálogo de impresión usa «Tamaño real».
+- **Páginas en blanco**: se pueden poner antes de la última página para que esta quede de contraportada.
+- **Doble cara**: voltea por el borde corto; si eliges borde largo, los reversos se giran 180°.
+- **Impresora de una cara**: descarga frentes y reversos por separado, con opciones para girar los reversos o invertir su orden.
+- **Hoja de prueba**: úsala antes de imprimir todo, para comprobar los ajustes.
+- La app muestra una ficha imprimible con los pasos para apilar, doblar y encuadernar.
 
 ## Qué pasa con tus PDFs
 - Los que tienen contraseña o restricciones de seguridad se rechazan: hay que guardar antes una copia sin protección.

@@ -153,7 +153,8 @@ function render(opts = {}) {
     const li = document.createElement('li');
     li.draggable = true;
     li.tabIndex = -1;
-    const label = p.blank ? 'En blanco' : p.name + (p.multi ? ` (pág. ${p.idx + 1})` : '');
+    // el número va primero para que no lo corte un nombre de archivo largo
+    const label = p.blank ? 'En blanco' : (p.multi ? `pág. ${p.idx + 1} · ` : '') + p.name;
     const thumb = p.blank ? '<div class="thumb blank" aria-hidden="true"></div>' : '<img class="thumb" alt="" width="120" height="160" draggable="false">';
     li.innerHTML = `${thumb}<span class="pn">Página ${i + 1}</span><span class="pf"></span>
       <div class="acts">
@@ -200,6 +201,18 @@ function render(opts = {}) {
   updatePlan();
 }
 
+// Orden de un cuadernillo: caras alternas (frente, reverso), rellenando hasta un múltiplo de 4
+function imposeBooklet(items) {
+  const seq = [...items], faces = [];
+  while (seq.length % 4) seq.push(null);
+  const n = seq.length;
+  for (let i = 0; i < n / 2; i += 2) {
+    faces.push([seq[n - 1 - i], seq[i]]);     // frente
+    faces.push([seq[i + 1], seq[n - 2 - i]]); // reverso
+  }
+  return faces;
+}
+
 // Devuelve la lista de hojas: cada hoja es [izq, der] con índices de página (null = en blanco)
 function buildSheets() {
   const mode = val('mode'), rtl = val('binding') === 'rtl', cover = $('cover').checked;
@@ -213,12 +226,7 @@ function buildSheets() {
     if (seq.length % 2) seq.push(null);
     for (let i = 0; i < seq.length; i += 2) sheets.push([seq[i], seq[i + 1]]);
   } else {
-    while (seq.length % 4) seq.push(null);
-    const n = seq.length;
-    for (let i = 0; i < n / 2; i += 2) {
-      sheets.push([seq[n - 1 - i], seq[i]]);         // frente
-      sheets.push([seq[i + 1], seq[n - 2 - i]]);     // reverso
-    }
+    sheets = imposeBooklet(seq);
   }
   if (rtl) sheets = sheets.map(s => [s[1], s[0]]);
   return sheets;
@@ -240,7 +248,7 @@ function updateTips() {
         <li>Añade ${plural(up - n, 'página', 'páginas')} hasta llegar a <strong>${up}</strong>.</li>
         ${down >= 4 ? `<li>O quita ${plural(n - down, 'página', 'páginas')} para quedarte en <strong>${down}</strong>.</li>` : ''}
         <li>Si no cambias nada, ${up - n === 1 ? 'se añadirá' : 'se añadirán'} ${plural(up - n, 'página en blanco', 'páginas en blanco')} al final, y la contraportada quedará en el interior.</li>
-        <li>Para elegir dónde van las páginas en blanco, usa «Insertar páginas en blanco».</li></ul>`;
+        <li>Para ponerlas antes de la contraportada, usa el botón del paso 3; para otro lugar, «Insertar páginas en blanco».</li></ul>`;
     }
     html += `<p style="margin-top:12px">Cada hoja impresa a doble cara aporta 4 páginas. Números que encajan:</p><div class="chips">${chips}</div>
       <p style="margin-top:10px" class="hint">Pasadas unas 60–80 páginas, el cuadernillo se abulta al doblarse. Conviene dividirlo en varios.</p>`;
@@ -282,6 +290,7 @@ function updatePlan() {
   $('more').hidden = mode === 'single';
   $('cover-row').hidden = mode !== 'spreads';
   updateSizeNotes();
+  updatePrintOptions();
   const blanks = sheets.flat().filter(x => x === null).length;
   let summary, rows;
   if (mode === 'single') {
@@ -293,7 +302,8 @@ function updatePlan() {
       summary = `Se generará un PDF de ${sheets.length} ${sheets.length === 1 ? 'doble página' : 'dobles páginas'}${added}, para revisar o entregar. No sirve para encuadernar: para eso elige «Cuadernillo».`;
     } else {
       const hojas = sheets.length / 2;
-      summary = `Se generará un PDF de ${sheets.length} caras (${hojas} ${hojas === 1 ? 'hoja' : 'hojas'} a doble cara)${added}. Al imprimir, elige doble cara y voltear por el borde corto.`;
+      const files = isManual() ? 'Se generarán dos PDF (frentes y reversos) con' : 'Se generará un PDF de';
+      summary = `${files} ${sheets.length} caras (${hojas} ${hojas === 1 ? 'hoja' : 'hojas'} impresas por ambos lados)${added}. Antes de imprimir todo, haz la prueba.`;
     }
     rows = sheets.map((s, k) => `${sheetLabel(k, mode)}: ${lab(s[0])} y ${lab(s[1])}`);
   }
@@ -487,11 +497,13 @@ async function embedByFile(out, items) {
   }
 }
 
-// Dibuja una página incrustada centrada en su hueco, aplicando el giro (/Rotate es horario)
-function place(sheet, item, x, cellW, cellH) {
+// Dibuja una página incrustada centrada en su hueco (x, y, cellW, cellH) a la escala k,
+// aplicando el giro (/Rotate es horario)
+function place(sheet, item, x, y, cellW, cellH, k) {
   if (!item) return;
-  const { ep, rot, width, height, shownW, shownH } = item;
-  const left = x + (cellW - shownW) / 2, bottom = (cellH - shownH) / 2;
+  const { ep, rot } = item;
+  const width = item.width * k, height = item.height * k, shownW = item.shownW * k, shownH = item.shownH * k;
+  const left = x + (cellW - shownW) / 2, bottom = y + (cellH - shownH) / 2;
   sheet.drawPage(ep, {
     x: left + (rot === 180 || rot === 270 ? shownW : 0),
     y: bottom + (rot === 90 || rot === 180 ? shownH : 0),
@@ -499,7 +511,8 @@ function place(sheet, item, x, cellW, cellH) {
   });
 }
 
-async function buildPdf() {
+// forPrint aplica los ajustes de impresora; la vista previa muestra todas las caras derechas
+async function buildPdf(forPrint = false) {
   const sheets = buildSheets();
   const mode = val('mode');
   const out = await PDFDocument.create();
@@ -507,10 +520,11 @@ async function buildPdf() {
   if (mode === 'single') {
     await joinPages(out, ready);
   } else {
-    const { ref, others } = sizeReport();
-    const w = ref.width, h = ref.height;
+    const { w, h, gap, others, scale, sheetW, sheetH } = layout();
     const fit = others.length ? val('fit') : 'contain';
-    const gap = (parseFloat($('gap').value) || 0) * MM;
+    const cellW = w * scale, cellH = h * scale;
+    // el bloque de dos páginas va centrado: el doblez cae en la mitad del papel
+    const x = (sheetW - cellW * 2 - gap) / 2, y = (sheetH - cellH) / 2;
     const marks = $('marks').checked;
 
     // Incrustar cada página una sola vez
@@ -518,38 +532,37 @@ async function buildPdf() {
     await embedByFile(out, items);
 
     for (const s of sheets) {
-      const pg = out.addPage([w * 2 + gap, h]);
-      place(pg, s[0] === null ? null : items[s[0]], 0, w, h);
-      place(pg, s[1] === null ? null : items[s[1]], w + gap, w, h);
+      const pg = out.addPage([sheetW, sheetH]);
+      place(pg, s[0] === null ? null : items[s[0]], x, y, cellW, cellH, scale);
+      place(pg, s[1] === null ? null : items[s[1]], x + cellW + gap, y, cellW, cellH, scale);
       if (marks) {
-        const cx = w + gap / 2;
+        const cx = sheetW / 2;
         pg.drawLine({ start: { x: cx, y: 0 }, end: { x: cx, y: 8 }, thickness: .5, color: rgb(0, 0, 0) });
-        pg.drawLine({ start: { x: cx, y: h }, end: { x: cx, y: h - 8 }, thickness: .5, color: rgb(0, 0, 0) });
+        pg.drawLine({ start: { x: cx, y: sheetH }, end: { x: cx, y: sheetH - 8 }, thickness: .5, color: rgb(0, 0, 0) });
       }
     }
+    if (forPrint) rotateBacks(out);
   }
   return { bytes: await out.save(), lost };
 }
 
 const lostWarning = n => !n ? '' : ` Atención: ${n === 1 ? '1 comentario o campo no se pudo conservar' : `${n} comentarios o campos no se pudieron conservar`}. Revisa el resultado antes de imprimir.`;
 
-async function generate() {
-  const btn = $('go'), st = $('status');
-  btn.disabled = true; st.className = ''; st.textContent = 'Preparando tu PDF…';
+// part: 'all', o 'fronts' / 'backs' para imprimir por una sola cara
+async function generate(part) {
+  const buttons = [$('go'), $('goFronts'), $('goBacks')], st = $('status');
+  buttons.forEach(b => b.disabled = true); st.className = ''; st.textContent = 'Preparando tu PDF…';
   try {
-    const { bytes, lost } = await buildPdf();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-    a.download = 'compaginado.pdf';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    const { bytes, lost } = await buildPdf(true);
+    const filename = { all: 'compaginado.pdf', fronts: 'compaginado-frentes.pdf', backs: 'compaginado-reversos.pdf' }[part];
+    download(await splitFaces(bytes, part), filename);
     st.className = lost ? '' : 'ok';
-    st.textContent = 'Listo: tu PDF se ha descargado como compaginado.pdf.' + lostWarning(lost);
+    st.textContent = `Listo: tu PDF se ha descargado como ${filename}.` + lostWarning(lost);
   } catch (e) {
     console.error(e);
     st.textContent = 'No se pudo crear el PDF. ' + e.message;
   } finally {
-    btn.disabled = false;
+    buttons.forEach(b => b.disabled = false);
   }
 }
 
@@ -644,7 +657,9 @@ $('undoBtn').onclick = () => {
   $('clear').focus();
 };
 document.querySelectorAll('#opts input, #opts select').forEach(el => el.addEventListener('change', updatePlan));
-$('go').onclick = generate;
+$('go').onclick = () => generate('all');
+$('goFronts').onclick = () => generate('fronts');
+$('goBacks').onclick = () => generate('backs');
 $('previewBtn').onclick = showPreview;
 $('tipsBtn').onclick = () => {
   const open = $('tips').hidden;

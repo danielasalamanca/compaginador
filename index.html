@@ -97,6 +97,61 @@
       <label class="check" id="cover-row"><input type="checkbox" id="cover" checked>
         <span>La primera página es una portada que va sola</span></label>
 
+      <div id="booklet-print">
+        <div id="blankFix" class="notice" hidden>
+          <p id="blankFixText"></p>
+          <button type="button" id="blankBefore" class="btn">Ponerlas antes de la última página</button>
+        </div>
+        <p id="blankFixDone" class="notice" role="status" tabindex="-1" hidden></p>
+
+        <fieldset aria-describedby="paperNote">
+          <legend>Papel y escala</legend>
+          <label class="field">Papel de salida
+            <select id="paper">
+              <option value="auto">Igual a dos páginas juntas</option>
+              <option value="a4">A4 (297 × 210 mm)</option>
+              <option value="a3">A3 (420 × 297 mm)</option>
+              <option value="carta">Carta (279 × 216 mm)</option>
+              <option value="oficio">Oficio (330 × 216 mm)</option>
+              <option value="tabloide">Tabloide (432 × 279 mm)</option>
+            </select>
+          </label>
+          <div id="scale-row" class="choices" role="radiogroup" aria-label="Escala">
+            <label class="choice"><input type="radio" name="scale" value="fit" checked>
+              <span><strong>Ajustar al papel</strong><small>Agranda o reduce para que quepa entero.</small></span></label>
+            <label class="choice"><input type="radio" name="scale" value="real">
+              <span><strong>Tamaño real</strong><small>Al 100 %, centrado en el papel.</small></span></label>
+          </div>
+          <p id="paperNote" class="notice" role="status"></p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Tu impresora</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="printer" value="duplex" checked>
+              <span><strong>Imprime a doble cara</strong><small>Un solo PDF.</small></span></label>
+            <label class="choice"><input type="radio" name="printer" value="manual">
+              <span><strong>Solo por una cara</strong><small>Dos PDF: imprimes los frentes, das la vuelta a las hojas e imprimes los reversos.</small></span></label>
+          </div>
+        </fieldset>
+
+        <fieldset id="duplexOpts">
+          <legend>Voltear las hojas por</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="edge" value="short" checked>
+              <span><strong>El borde corto</strong><small>Lo recomendado. Compruébalo con la prueba.</small></span></label>
+            <label class="choice"><input type="radio" name="edge" value="long">
+              <span><strong>El borde largo</strong><small>Si tu impresora no deja elegir. Los reversos se giran 180°.</small></span></label>
+          </div>
+        </fieldset>
+
+        <fieldset id="manualOpts" hidden>
+          <legend>Ajustes según la prueba</legend>
+          <label class="check"><input type="checkbox" id="rotateBacks"><span>Girar los reversos 180° (márcalo si salen de cabeza)</span></label>
+          <label class="check"><input type="checkbox" id="reverseBacks"><span>Invertir el orden de los reversos (márcalo si caen en la hoja equivocada)</span></label>
+        </fieldset>
+      </div>
+
       <details>
         <summary>Más opciones</summary>
         <label class="field">Espacio en el centro (milímetros)
@@ -110,21 +165,40 @@
   <section id="go-sec" aria-labelledby="h-go" hidden>
     <h2 id="h-go"><span class="num">4</span> Descarga</h2>
     <p id="summary" class="hint"></p>
+    <div id="test-sec" class="tips">
+      <h3>Primero, una hoja de prueba</h3>
+      <p>Imprímela con los mismos ajustes, dóblala y comprueba que los números van en orden y derechos.</p>
+      <div class="row">
+        <button type="button" id="testBtn" class="btn">Descargar hoja de prueba</button>
+        <button type="button" id="testFronts" class="btn" hidden>1. Prueba: frentes</button>
+        <button type="button" id="testBacks" class="btn" hidden>2. Prueba: reversos</button>
+      </div>
+    </div>
     <div class="row">
       <button id="previewBtn" class="btn big">Ver vista previa</button>
       <button id="go" class="btn primary big">Descargar PDF compaginado</button>
+      <button id="goFronts" class="btn primary big" hidden>1. Descargar frentes</button>
+      <button id="goBacks" class="btn primary big" hidden>2. Descargar reversos</button>
     </div>
+    <p id="rotatedNote" class="hint" hidden>La vista previa muestra los reversos derechos; en el PDF descargado van girados 180° para tu impresora.</p>
     <p id="status" role="status" aria-live="polite"></p>
     <div id="preview" class="preview" hidden></div>
     <details>
       <summary>Ver qué página va en cada cara</summary>
       <div id="plan"></div>
     </details>
+    <div id="guide" class="tips">
+      <h3>Cómo imprimir y armar tu cuadernillo</h3>
+      <ol id="guideSteps"></ol>
+      <p id="guideWarn" class="hint" hidden>Son muchas hojas para un solo cuadernillo: al doblarlo se abultará y las páginas centrales sobresaldrán.</p>
+      <button type="button" id="printGuide" class="btn">Imprimir estas instrucciones</button>
+    </div>
   </section>
 </main>
 
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
 <script src="app.js"></script>
+<script src="impresion.js"></script>
 </body>
 </html>

@@ -47,6 +47,10 @@ label.btn:focus-within{outline:3px solid var(--ink);outline-offset:3px}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
 .undo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border-radius:var(--r-md);padding:12px 12px 12px 20px;margin-top:12px}
 .notice{background:var(--card);border-radius:var(--r-sm);padding:12px 16px;margin:0 0 14px}
+#paperNote{margin:12px 0 0}
+.tips h3{font:600 1.05rem/1.3 var(--sans);margin:0 0 8px}
+.tips ol{margin:0 0 14px;padding-left:1.3rem}
+.tips li{margin-bottom:8px}
 
 /* lista de páginas */
 #pages{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
@@ -69,7 +73,7 @@ div.thumb.blank{border:1.5px dashed #8b948e;margin-inline:auto}
 .blank-form h3{font:600 1rem/1.3 var(--sans);margin:0;width:100%}
 .blank-form label{display:block}
 .blank-form input[type=number]{width:110px}
-.blank-form select{display:block;margin-top:6px;min-width:220px;max-width:100%;min-height:50px;padding:8px 18px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink)}
+.blank-form select,.field select{display:block;margin-top:6px;min-width:220px;max-width:100%;min-height:50px;padding:8px 18px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink)}
 .blank-form p{width:100%;margin:0}
 .blank-form p:empty{margin-top:-12px}
 
@@ -109,6 +113,12 @@ input[type=number]{display:block;margin-top:6px;width:160px;min-height:50px;padd
 @media (prefers-reduced-motion:no-preference){
   html{scroll-behavior:smooth}
   .btn,.choice,.acts button{transition:background .15s,color .15s,border-color .15s}
+}
+/* al imprimir las instrucciones solo sale la ficha */
+@media print{
+  body.printing-guide{background:#fff}
+  body.printing-guide .skip,body.printing-guide main>:not(#go-sec),body.printing-guide #go-sec>:not(#guide),body.printing-guide #printGuide{display:none!important}
+  body.printing-guide main,body.printing-guide #go-sec,body.printing-guide #guide{background:#fff;padding:0;margin:0}
 }
 @media (max-width:600px){
   section{padding:20px;border-radius:24px}
